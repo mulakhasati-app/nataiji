@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>نتائجي — كشوف درجات التلاميذ</title>
+<meta name="theme-color" content="#2d3a8c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--p:#2d3a8c;--pd:#1f2a69;--pl:#e8ebfb;--gold:#e0a526;--ink:#1d2340;--muted:#6a7090;--line:#dde1f2;--bg:#f5f6fb;--ok:#1f8a5b;--okl:#e3f5ec;--red:#c0392b;--redl:#fdecea;--amb:#b87500;--ambl:#fff3d6;--r:14px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{font-family:'Tajawal',system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;background:var(--bg);color:var(--ink);line-height:1.7;font-size:17px;min-height:100vh}
+a{color:var(--p);text-decoration:none}
+header{position:sticky;top:0;z-index:20;background:var(--p);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top))}
+header a{color:#fff}.brand{font-weight:800;font-size:21px}
+#app{max-width:720px;margin:0 auto;padding:16px 16px 90px}
+h1{font-size:23px;margin:6px 0 12px}h2{font-size:18px;margin:20px 0 8px}
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;margin:0 0 10px}
+.row{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;color:inherit;margin:0 0 8px}
+.grow{flex:1;min-width:0}.muted{color:var(--muted)}.small{font-size:14px}
+button,.btn{font:inherit;border:0;border-radius:12px;padding:11px 18px;cursor:pointer;background:var(--p);color:#fff;font-weight:700;display:inline-block;text-align:center}
+button:disabled{opacity:.5}
+.b-light{background:var(--pl);color:var(--pd)}.b-line{background:#fff;color:var(--ink);border:1px solid var(--line)}.b-red{background:var(--redl);color:var(--red)}.b-gold{background:var(--gold);color:#3b2a00}
+.sm{padding:6px 12px;font-size:14px;border-radius:9px}.block{display:block;width:100%}
+input,select,textarea{width:100%;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:11px;background:#fff;color:var(--ink)}
+textarea{min-height:110px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--p);border-color:transparent}
+label{display:block;margin:12px 0 4px;font-weight:700}
+.badge{display:inline-block;border-radius:20px;padding:2px 10px;font-size:14px;font-weight:700;white-space:nowrap}
+.g{background:var(--okl);color:var(--ok)}.a{background:var(--ambl);color:var(--amb)}.r{background:var(--redl);color:var(--red)}.n{background:#eceef7;color:var(--muted)}
+.notice{border-radius:12px;padding:11px 14px;margin:10px 0}.n-info{background:var(--pl);color:var(--pd)}.n-warn{background:var(--ambl);color:#6b4500}.n-ok{background:var(--okl);color:#155c3d}
+.tabs{display:flex;gap:6px;margin:0 0 14px}.tabs a{flex:1;text-align:center;padding:9px 4px;border-radius:11px;background:var(--pl);color:var(--pd);font-weight:700;font-size:15px}.tabs a.on{background:var(--p);color:#fff}
+.stats{display:flex;gap:8px;margin:10px 0}.stats>div{flex:1;background:#fff;border:1px solid var(--line);border-radius:var(--r);text-align:center;padding:10px 4px}.stats b{font-size:22px;display:block}
+.bar{height:8px;background:var(--line);border-radius:5px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--ok)}
+.hero{background:linear-gradient(135deg,var(--p),#5a68d0);color:#fff;border-radius:20px;padding:22px 18px;text-align:center;margin-bottom:14px}
+.hero h1{margin:0 0 6px;color:#fff}.hero p{margin:0;opacity:.92}
+.gi{width:84px;text-align:center;font-weight:800;font-size:19px;padding:8px 4px}.gi.bad{outline:2px solid var(--red);background:var(--redl)}
+.medal{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;font-weight:800;color:#fff}
+.m1{background:linear-gradient(135deg,#f6c445,#b8860b)}.m2{background:linear-gradient(135deg,#dfe3e8,#8a939c)}.m3{background:linear-gradient(135deg,#e6a877,#8a5a2b)}.mn{background:var(--pl);color:var(--pd)}
+.sticky{position:sticky;bottom:0;background:linear-gradient(transparent,var(--bg) 30%);padding:14px 0 calc(10px + env(safe-area-inset-bottom));z-index:5}
+#toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%) translateY(30px);background:#222;color:#fff;padding:10px 18px;border-radius:24px;opacity:0;transition:.25s;z-index:99;pointer-events:none;max-width:90%;text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%)}
+.copy{font-weight:800;letter-spacing:1px;direction:ltr;display:inline-block;user-select:all}
+#print{display:none}
+@media print{
+ @page{size:A4 landscape;margin:7mm}
+ body{background:#fff}header,#app,#toast{display:none!important}
+ #print{display:flex!important;flex-wrap:wrap;gap:2%}
+ #print img{width:32%;height:auto;page-break-inside:avoid;margin-bottom:6mm}
+}
+</style>
+</head>
+<body>
+<header><a class="brand" href="#/">🏅 نتائجي</a><span id="hl"></span></header>
+<main id="app"><div class="muted" style="text-align:center;padding:40px">جارٍ التحميل…</div></main>
+<div id="print"></div>
+<div id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
