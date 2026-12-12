@@ -215,7 +215,7 @@ function pageHome() {
       <label>اسم المدرسة</label><input id="ss" value="${esc(DB.school)}" placeholder="يظهر في الكشف">
       <label>عدد الأوائل في لوحة الشرف</label><select id="sn">${[3, 5, 10].map(n => `<option ${DB.topN === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
     <button class="b-light block" id="inst" style="display:${installEv ? '' : 'none'};margin-top:8px">📲 تثبيت التطبيق على الهاتف</button>
-    <p class="muted small" style="text-align:center;margin-top:18px">رقم جهازك: <span class="copy">${deviceId()}</span></p>`;
+    <p class="muted small" style="text-align:center;margin-top:18px">رقم جهازك: <span class="copy">${deviceId()}</span> · <a href="#/admin">المالك</a></p>`;
   ['st', 'ss'].forEach(id => $('#' + id).oninput = e => { DB[id === 'st' ? 'teacher' : 'school'] = e.target.value.trim(); save(); });
   $('#sn').onchange = e => { DB.topN = +e.target.value; save(); };
   $('#inst').onclick = async () => { if (installEv) { installEv.prompt(); installEv = null; } };
@@ -491,9 +491,93 @@ function pageIssue() {
   };
 }
 
+/* ---------- لوحة المالك: طلبات الدفع والتفعيل (بحساب مدير «ملخصاتي») ---------- */
+let admCl = null;
+const admClient = () => admCl || (admCl = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'nat-admin-auth' } }));
+const waNum = p => { let d = String(p || '').replace(/\D/g, ''); if (d.length === 8) d = '222' + d; return d; };
+async function pageAdmin() {
+  if (!window.supabase) { app.innerHTML = '<div class="notice n-warn">تحتاج اتصالاً بالإنترنت.</div>'; return; }
+  const cl = admClient();
+  app.innerHTML = '<div class="muted" style="text-align:center;padding:30px">جارٍ التحميل…</div>';
+  const { data: { session } } = await cl.auth.getSession();
+  if (!session) return admLogin(cl);
+  const pr = await cl.from('profiles').select('role').eq('id', session.user.id).single();
+  if (!pr.data || pr.data.role !== 'admin') {
+    app.innerHTML = `${crumbs(['الرئيسية', '#/'], ['لوحة المالك'])}<div class="notice n-warn">هذا الحساب ليس حساب مدير.</div><button class="b-light block" id="lo">تسجيل الخروج</button>`;
+    $('#lo').onclick = async () => { await cl.auth.signOut(); route(); }; return;
+  }
+  admPanel(cl, 'new');
+}
+function admLogin(cl) {
+  app.innerHTML = `${crumbs(['الرئيسية', '#/'], ['لوحة المالك'])}<h1>🔐 دخول المالك</h1>
+    <div class="card"><label style="margin-top:0">البريد أو رقم الهاتف</label><input id="ae" dir="ltr" style="text-align:right" autocomplete="username">
+      <label>كلمة المرور</label><input id="ap" type="password" autocomplete="current-password">
+      <button class="block" id="ag" style="margin-top:12px">دخول</button>
+      <div class="small muted" style="margin-top:8px">حساب المدير نفسه الذي تدخل به إلى «ملخصاتي».</div></div>`;
+  $('#ag').onclick = async () => {
+    const raw = $('#ae').value.trim(); let email = raw;
+    if (!raw.includes('@')) { let d = raw.replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.length === 11 && d.startsWith('222')) d = d.slice(3); email = `u${d}@mulakhasati.app`; }
+    $('#ag').disabled = true;
+    const r = await cl.auth.signInWithPassword({ email, password: $('#ap').value });
+    if (r.error) { $('#ag').disabled = false; return toast('بيانات الدخول غير صحيحة'); }
+    route();
+  };
+}
+async function admPanel(cl, tab) {
+  const [rq, lc] = await Promise.all([
+    cl.from('nat_requests').select('*').order('created_at', { ascending: false }).limit(100),
+    cl.from('nat_licenses').select('*').order('issued_at', { ascending: false }).limit(200)]);
+  if (rq.error || lc.error) { app.innerHTML = `<div class="notice n-warn">تعذّر تحميل البيانات: ${esc((rq.error || lc.error).message)}<br>تأكد أنك شغّلت ملفي SQL.</div>`; return; }
+  const reqs = rq.data, lics = lc.data, nNew = reqs.filter(r => r.status === 'new').length;
+  const list = tab === 'new' ? reqs.filter(r => r.status === 'new') : tab === 'done' ? reqs.filter(r => r.status !== 'new') : null;
+  const today = new Date().toISOString().slice(0, 10);
+  app.innerHTML = `${crumbs(['الرئيسية', '#/'], ['لوحة المالك'])}<h1>🛠️ لوحة المالك</h1>
+    <div class="tabs"><a class="${tab === 'new' ? 'on' : ''}" data-t="new">🆕 جديدة (${nNew})</a><a class="${tab === 'done' ? 'on' : ''}" data-t="done">السجل</a><a class="${tab === 'lic' ? 'on' : ''}" data-t="lic">✔ المفعّلون (${lics.length})</a></div>
+    ${list ? (list.length ? list.map(r => `<div class="card" data-r="${esc(r.id)}">
+        <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(r.name || 'بلا اسم')}</b><span class="badge ${r.status === 'new' ? 'a' : r.status === 'done' ? 'g' : 'r'}">${r.status === 'new' ? 'جديد' : r.status === 'done' ? 'مُفعَّل' : 'مرفوض'}</span></div>
+        <div class="small muted">${new Date(r.created_at).toLocaleString('ar-u-nu-latn')}</div>
+        <div style="margin-top:6px">📱 <a target="_blank" rel="noopener" href="https://wa.me/${esc(waNum(r.phone))}">${esc(r.phone)}</a> · الجهاز: <span class="copy">${esc(r.device)}</span></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="b-light sm" data-img="${esc(r.image_path)}">🖼️ صورة الدفع</button>
+          ${r.status === 'new' ? `<button class="sm" data-act="${esc(r.id)}">✅ تفعيل</button><button class="b-red sm" data-rej="${esc(r.id)}">❌ رفض</button>` : `<button class="b-line sm" data-act="${esc(r.id)}">🔁 إعادة تفعيل</button>`}</div>
+        <div class="imgbox"></div><div class="actbox"></div></div>`).join('') : '<div class="notice n-info">لا توجد طلبات هنا.</div>')
+      : (lics.length ? lics.map(l => `<div class="card" data-l="${esc(l.device)}"><div style="display:flex;justify-content:space-between"><b>${esc(l.name || 'بلا اسم')}</b><span class="badge ${l.exp >= today ? 'g' : 'r'}">${l.exp >= today ? 'حتى ' + esc(l.exp) : 'منتهٍ ' + esc(l.exp)}</span></div>
+        <div class="small muted">${esc(l.phone)} · <span class="copy">${esc(l.device)}</span></div>
+        <div style="margin-top:8px"><button class="b-light sm" data-re="${esc(l.device)}">🔁 تجديد / إعادة إرسال الرابط</button></div><div class="actbox"></div></div>`).join('') : '<div class="notice n-info">لا يوجد مفعّلون بعد.</div>')}
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="b-line block" id="rf">🔄 تحديث</button><button class="b-line block" id="lo">خروج</button></div>`;
+  $$('[data-t]').forEach(a => a.onclick = () => admPanel(cl, a.dataset.t));
+  $('#rf').onclick = () => admPanel(cl, tab); $('#lo').onclick = async () => { await cl.auth.signOut(); route(); };
+  $$('[data-img]').forEach(b => b.onclick = async () => {
+    const box = b.closest('.card').querySelector('.imgbox'), r = await cl.storage.from('nat-receipts').createSignedUrl(b.dataset.img, 600);
+    if (r.error) return toast('تعذّر فتح الصورة'); box.innerHTML = `<a href="${esc(r.data.signedUrl)}" target="_blank" rel="noopener"><img src="${esc(r.data.signedUrl)}" style="width:100%;margin-top:10px;border-radius:10px;border:1px solid var(--line)"></a>`;
+  });
+  $$('[data-rej]').forEach(b => b.onclick = async () => { if (!confirm('رفض هذا الطلب؟')) return; const r = await cl.from('nat_requests').update({ status: 'rejected' }).eq('id', b.dataset.rej); if (r.error) return toast('تعذّر التحديث'); admPanel(cl, tab); });
+  const issueBox = (box, info, reqId) => {
+    const hasKey = !!localStorage.getItem(OWNERKEY);
+    box.innerHTML = `<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px">
+      ${hasKey ? '' : '<label style="margin-top:0">المفتاح السري (مرة واحدة، يُحفظ على هاتفك)</label><textarea class="kk" style="direction:ltr;min-height:70px"></textarea>'}
+      <label ${hasKey ? 'style="margin-top:0"' : ''}>آخر يوم صلاحية</label><input type="date" class="ex" value="${esc(C.DEFAULT_EXPIRY)}">
+      <button class="block go" style="margin-top:8px">إصدار الرابط</button><div class="out"></div></div>`;
+    $('.go', box).onclick = async () => {
+      try {
+        if (!hasKey) localStorage.setItem(OWNERKEY, JSON.stringify(JSON.parse($('.kk', box).value.trim())));
+        const jwk = JSON.parse(localStorage.getItem(OWNERKEY)), exp = $('.ex', box).value, tok = await signToken(info.device, exp, jwk);
+        const link = location.origin + location.pathname + '#/activate/' + tok;
+        const m = `تم التحقق من دفعك ✔\nاضغط الرابط لتفعيل «${C.APP_NAME}» على جهازك (حتى ${exp}):\n${link}`;
+        const u = await cl.from('nat_licenses').upsert({ device: info.device, name: info.name, phone: info.phone, exp, issued_at: new Date().toISOString() });
+        if (u.error) throw u.error;
+        if (reqId) await cl.from('nat_requests').update({ status: 'done' }).eq('id', reqId);
+        $('.out', box).innerHTML = `<div class="notice n-ok" style="margin-top:8px">✔ تم الإصدار. أرسله للمعلم:</div><a class="btn b-gold block" target="_blank" rel="noopener" href="https://wa.me/${esc(waNum(info.phone))}?text=${encodeURIComponent(m)}">📲 إرسال عبر واتساب</a><button class="b-light block cc" style="margin-top:6px">📋 نسخ الرسالة</button>`;
+        $('.cc', box).onclick = () => copyText(m);
+      } catch (e) { console.error(e); toast('تعذّر الإصدار: تأكد من المفتاح السري'); }
+    };
+  };
+  $$('[data-act]').forEach(b => b.onclick = () => { const r = reqs.find(x => x.id === b.dataset.act); issueBox(b.closest('.card').querySelector('.actbox'), r, r.id); });
+  $$('[data-re]').forEach(b => b.onclick = () => { const l = lics.find(x => x.device === b.dataset.re); issueBox(b.closest('.card').querySelector('.actbox'), l, null); });
+}
+
 /* ---------- المسارات ---------- */
 const routes = {
-  '': pageHome, new: pageNew, c: pageClass, e: pageExam, subj: pageSubjects, g: pageGrades, gs: pageStudentGrades, r: pageResults, card: pageCard, buy: pageBuy, issue: pageIssue,
+  '': pageHome, new: pageNew, c: pageClass, e: pageExam, subj: pageSubjects, g: pageGrades, gs: pageStudentGrades, r: pageResults, card: pageCard, buy: pageBuy, issue: pageIssue, admin: pageAdmin,
   activate: async t => { await activate(t); }
 };
 function route() {
