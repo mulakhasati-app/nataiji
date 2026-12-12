@@ -452,31 +452,31 @@ function pageBuy() {
     <h2>الخطوات</h2>
     <div class="card"><b>1) ادفع المبلغ</b> على أحد الأرقام:${C.PAY.map(p => `<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><span class="grow"><b>${esc(p.name)}</b> <span class="copy">${esc(p.number)}</span></span><button class="b-light sm" data-cp="${esc(p.number)}">نسخ</button></div>`).join('')}</div>
     <div class="card"><b>2) أرسل صورة الدفع من هنا</b>
-      ${DB.pending ? `<div class="notice n-ok" style="margin-top:8px">✔ أُرسل طلبك (${new Date(DB.pending.at).toLocaleDateString('ar-u-nu-latn')}). سيصلك رابط التفعيل على واتساب (${esc(DB.pending.phone)}) بعد التحقق من الدفع. يمكنك إرسال صورة أخرى إن لزم.</div>` : ''}
-      <label>رقم واتساب الذي سنرسل عليه التفعيل</label><input id="rp" type="tel" inputmode="tel" placeholder="مثال: 22231105620" value="${esc(DB.pending ? DB.pending.phone : '')}">
+      ${DB.pending ? `<div class="notice n-ok" style="margin-top:8px">✔ أُرسل طلبك (${new Date(DB.pending.at).toLocaleDateString('ar-u-nu-latn')}). سيُفعَّل التطبيق تلقائياً هنا بعد التحقق من الدفع، فقط افتح هذه الصفحة وأنت متصل بالإنترنت. يمكنك إرسال صورة أخرى إن لزم.</div>` : ''}
+      <label>رقم هاتفك للتواصل (اختياري)</label><input id="rp" type="tel" inputmode="tel" placeholder="مثال: 22231105620" value="${esc(DB.pending && DB.pending.phone !== '000000' ? DB.pending.phone : '')}">
       <label>اسمك (اختياري)</label><input id="rnm" maxlength="80" value="${esc(DB.teacher)}">
       <label>صورة الدفع</label><input type="file" id="rf" accept="image/*" style="display:none">
       <button class="b-light block" id="rpick">📷 اختر صورة الدفع</button>
       <img id="rprev" style="display:none;width:100%;max-height:260px;object-fit:contain;margin-top:8px;border-radius:10px;border:1px solid var(--line)">
       <button class="b-gold block" id="rsend" style="margin-top:10px" disabled>📤 إرسال الطلب</button>
-      <div class="small muted" style="margin-top:8px">رقم جهازك (يُرسل معها تلقائياً): <span class="copy">${dev}</span><br>إن لم يعمل الإرسال: <a target="_blank" rel="noopener" href="https://wa.me/${esc(C.OWNER_WA)}?text=${encodeURIComponent(msg)}">أرسلها عبر واتساب</a></div></div>
-    <div class="card"><b>3) استلم رمز التفعيل</b> وسيصلك رابط أو رمز بعد التحقق من الدفع. اضغط الرابط وسيُفعَّل التطبيق، أو الصق الرمز هنا:
-      <textarea id="tk" placeholder="الصق رمز التفعيل" style="min-height:70px;margin-top:8px;direction:ltr"></textarea>
-      <button class="block" id="act" style="margin-top:8px">تفعيل</button></div>
+      <div class="small muted" style="margin-top:8px">رقم جهازك (يُرسل معها تلقائياً): <span class="copy">${dev}</span></div></div>
+    <div class="card"><b>3) التفعيل التلقائي</b> بعد التحقق من دفعك يُفعَّل التطبيق من تلقاء نفسه.
+      <button class="block" id="chk" style="margin-top:8px">🔄 تحقق من التفعيل</button></div>
     <a class="btn b-line block" href="#/">أكمل بالنسخة التجريبية</a>`;
   $$('[data-cp]').forEach(b => b.onclick = () => copyText(b.dataset.cp));
   let rfile = null;
   $('#rpick').onclick = () => $('#rf').click();
   $('#rf').onchange = e => { rfile = e.target.files[0] || null; if (rfile) { const p = $('#rprev'); p.src = URL.createObjectURL(rfile); p.style.display = 'block'; $('#rsend').disabled = false; } };
   $('#rsend').onclick = async () => {
-    const phone = $('#rp').value.trim().replace(/[\s+()-]/g, '');
-    if (!/^\d{8,15}$/.test(phone)) return toast('اكتب رقم واتساب صحيحاً');
+    let phone = $('#rp').value.trim().replace(/[\s+()-]/g, '');
+    if (!phone) phone = '000000'; else if (!/^\d{6,15}$/.test(phone)) return toast('اكتب رقماً صحيحاً أو اتركه فارغاً');
     if (!rfile) return toast('اختر صورة الدفع');
     $('#rsend').disabled = true; $('#rsend').textContent = 'جارٍ الإرسال…';
     try { await sendReceipt(rfile, $('#rnm').value.trim(), phone); DB.pending = { at: Date.now(), phone }; save(); toast('تم إرسال الطلب ✔'); pageBuy(); }
-    catch (er) { console.error(er); $('#rsend').disabled = false; $('#rsend').textContent = '📤 إرسال الطلب'; toast(navigator.onLine ? 'تعذّر الإرسال، حاول لاحقاً أو أرسلها عبر واتساب' : 'لا يوجد اتصال بالإنترنت'); }
+    catch (er) { console.error(er); $('#rsend').disabled = false; $('#rsend').textContent = '📤 إرسال الطلب'; toast(navigator.onLine ? 'تعذّر الإرسال، حاول لاحقاً' : 'لا يوجد اتصال بالإنترنت'); }
   };
-  $('#act').onclick = () => activate($('#tk').value);
+  $('#chk').onclick = async () => { $('#chk').disabled = true; const ok = await claimLicense(); $('#chk').disabled = false; if (ok) go('#/'); else toast(navigator.onLine ? 'لم يُفعَّل بعد، سنخبرك فور التحقق من الدفع' : 'لا يوجد اتصال بالإنترنت'); };
+  if (DB.pending && !PRO) { clearInterval(pageBuy._t); pageBuy._t = setInterval(async () => { if (!/#\/buy/.test(location.hash)) return clearInterval(pageBuy._t); if (await claimLicense()) { clearInterval(pageBuy._t); go('#/'); } }, 15000); }
 }
 /* إرسال صورة الدفع إلى خادم الاستقبال (صورة مضغوطة + طلب مرتبط برقم الجهاز) */
 async function compressImg(file) {
@@ -503,12 +503,28 @@ async function activate(tok) {
   DB.license = tok; save(); await refreshLicense(); toast('🎉 تم التفعيل حتى ' + v.exp); go('#/');
 }
 
+/* استلام التفعيل تلقائياً من الخادم (يصل بعد أن يفعّل المالك الطلب) */
+async function claimLicense(silent) {
+  if (!window.supabase || !navigator.onLine) return false;
+  try {
+    const cl = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    const r = await cl.rpc('nat_claim', { p_device: deviceId() });
+    const row = r.data && r.data[0];
+    if (!row || !row.token || row.token === DB.license) return false;
+    const v = await verifyToken(row.token);
+    if (!v || normDev(v.device) !== deviceId() || new Date(v.exp + 'T23:59:59') < new Date()) return false;
+    DB.license = row.token; save(); await refreshLicense();
+    if (!silent) toast('🎉 تم التفعيل حتى ' + v.exp);
+    return true;
+  } catch (e) { return false; }
+}
+
 /* ---------- لوحة المالك: إصدار رموز التفعيل (لا يفيد دون مفتاحك الخاص) ---------- */
 function pageIssue() {
   const key = localStorage.getItem(OWNERKEY) || '';
   app.innerHTML = `${crumbs(['الرئيسية', '#/'], ['لوحة المالك'])}<h1>🔑 إصدار تفعيل</h1>
     <div class="card"><label style="margin-top:0">المفتاح الخاص (يُحفظ على هاتفك فقط)</label><textarea id="pk" style="direction:ltr;min-height:80px" placeholder='{"kty":"EC",...}'>${esc(key)}</textarea>
-      <label>رقم جهاز المعلم (من رسالة واتساب)</label><input id="dv" style="direction:ltr" placeholder="XXXX-XXXX">
+      <label>رقم جهاز المعلم </label><input id="dv" style="direction:ltr" placeholder="XXXX-XXXX">
       <label>آخر يوم صلاحية</label><input id="ex" type="date" value="${esc(C.DEFAULT_EXPIRY)}">
       <button class="block" id="go" style="margin-top:12px">إصدار الرابط</button></div><div id="out"></div>`;
   $('#go').onclick = async () => {
@@ -518,7 +534,7 @@ function pageIssue() {
       const tok = await signToken(dv, $('#ex').value, jwk), link = location.origin + location.pathname + '#/activate/' + tok;
       const m = `تم التحقق من دفعك ✔\nاضغط الرابط لتفعيل «${C.APP_NAME}» على جهازك (حتى ${$('#ex').value}):\n${link}`;
       $('#out').innerHTML = `<div class="card"><b>الرسالة الجاهزة للمعلم:</b><div class="small" style="white-space:pre-wrap;word-break:break-all;direction:ltr;margin:8px 0">${esc(m)}</div>
-        <div style="display:flex;gap:8px"><button id="cc" class="b-light" style="flex:1">📋 نسخ</button><a class="btn b-gold" style="flex:1" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(m)}">📲 واتساب</a></div></div>`;
+        <div style="display:flex;gap:8px"><button id="cc" class="b-light" style="flex:1">📋 نسخ</button></div></div>`;
       $('#cc').onclick = () => copyText(m);
     } catch (e) { toast('المفتاح الخاص غير صالح'); }
   };
@@ -572,7 +588,6 @@ async function admSettings(cl) {
       <div style="display:flex;gap:8px"><div style="flex:1"><label>فصول التجربة</label><input id="tc" type="number" inputmode="numeric" min="0" value="${s.trial_classes ?? C.TRIAL.classes}"></div><div style="flex:1"><label>تلاميذ التجربة</label><input id="ts" type="number" inputmode="numeric" min="0" value="${s.trial_students ?? C.TRIAL.students}"></div></div>
       <label>آخر يوم صلاحية يُقترح عند التفعيل</label><input type="date" id="de" value="${esc(s.default_expiry || C.DEFAULT_EXPIRY)}"></div>
     <div class="card"><b>📲 الدفع</b>
-      <label style="margin-top:6px">رقم واتساب استقبال الطلبات</label><input id="ow" dir="ltr" style="text-align:right" value="${esc(s.owner_wa || C.OWNER_WA)}">
       <label>طرق الدفع (سطر لكل طريقة: الاسم | الرقم)</label><textarea id="py" style="min-height:90px">${esc(pay)}</textarea></div>
     <button class="block" id="sv">💾 حفظ الإعدادات</button><button class="b-line block" id="lo" style="margin-top:8px">خروج</button>`;
   $$('[data-t]').forEach(a => a.onclick = () => admPanel(cl, a.dataset.t));
@@ -583,7 +598,7 @@ async function admSettings(cl) {
   $('#sv').onclick = async () => {
     const payArr = $('#py').value.split('\n').map(l => l.split('|').map(x => x.trim())).filter(p => p[0] && p[1]).map(p => ({ name: p[0], number: p[1] }));
     const row = { id: 1, free_until: $('#fu').value || null, price_text: $('#pt').value.trim(), trial_classes: Math.max(0, parseInt($('#tc').value) || 0), trial_students: Math.max(0, parseInt($('#ts').value) || 0),
-      default_expiry: $('#de').value || null, owner_wa: $('#ow').value.replace(/\D/g, ''), pay: payArr, updated_at: new Date().toISOString() };
+      default_expiry: $('#de').value || null, pay: payArr, updated_at: new Date().toISOString() };
     if (!row.price_text || !payArr.length) return toast('اكتب السعر وطريقة دفع واحدة على الأقل');
     const u = await cl.from('nat_settings').upsert(row);
     if (u.error) return toast('تعذّر الحفظ: ' + u.error.message);
@@ -604,13 +619,13 @@ async function admPanel(cl, tab) {
     ${list ? (list.length ? list.map(r => `<div class="card" data-r="${esc(r.id)}">
         <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(r.name || 'بلا اسم')}</b><span class="badge ${r.status === 'new' ? 'a' : r.status === 'done' ? 'g' : 'r'}">${r.status === 'new' ? 'جديد' : r.status === 'done' ? 'مُفعَّل' : 'مرفوض'}</span></div>
         <div class="small muted">${new Date(r.created_at).toLocaleString('ar-u-nu-latn')}</div>
-        <div style="margin-top:6px">📱 <a target="_blank" rel="noopener" href="https://wa.me/${esc(waNum(r.phone))}">${esc(r.phone)}</a> · الجهاز: <span class="copy">${esc(r.device)}</span></div>
+        <div style="margin-top:6px">📱 ${r.phone === '000000' ? 'بلا رقم' : esc(r.phone)} · الجهاز: <span class="copy">${esc(r.device)}</span></div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="b-light sm" data-img="${esc(r.image_path)}">🖼️ صورة الدفع</button>
           ${r.status === 'new' ? `<button class="sm" data-act="${esc(r.id)}">✅ تفعيل</button><button class="b-red sm" data-rej="${esc(r.id)}">❌ رفض</button>` : `<button class="b-line sm" data-act="${esc(r.id)}">🔁 إعادة تفعيل</button>`}</div>
         <div class="imgbox"></div><div class="actbox"></div></div>`).join('') : '<div class="notice n-info">لا توجد طلبات هنا.</div>')
       : (lics.length ? lics.map(l => `<div class="card" data-l="${esc(l.device)}"><div style="display:flex;justify-content:space-between"><b>${esc(l.name || 'بلا اسم')}</b><span class="badge ${l.exp >= today ? 'g' : 'r'}">${l.exp >= today ? 'حتى ' + esc(l.exp) : 'منتهٍ ' + esc(l.exp)}</span></div>
         <div class="small muted">${esc(l.phone)} · <span class="copy">${esc(l.device)}</span></div>
-        <div style="margin-top:8px"><button class="b-light sm" data-re="${esc(l.device)}">🔁 تجديد / إعادة إرسال الرابط</button></div><div class="actbox"></div></div>`).join('') : '<div class="notice n-info">لا يوجد مفعّلون بعد.</div>')}
+        <div style="margin-top:8px"><button class="b-light sm" data-re="${esc(l.device)}">🔁 تجديد الاشتراك</button></div><div class="actbox"></div></div>`).join('') : '<div class="notice n-info">لا يوجد مفعّلون بعد.</div>')}
     <div style="display:flex;gap:8px;margin-top:12px"><button class="b-line block" id="rf">🔄 تحديث</button><button class="b-line block" id="lo">خروج</button></div>`;
   $$('[data-t]').forEach(a => a.onclick = () => admPanel(cl, a.dataset.t));
   $('#rf').onclick = () => admPanel(cl, tab); $('#lo').onclick = async () => { await cl.auth.signOut(); route(); };
@@ -631,11 +646,10 @@ async function admPanel(cl, tab) {
         const jwk = JSON.parse(localStorage.getItem(OWNERKEY)), exp = $('.ex', box).value, tok = await signToken(info.device, exp, jwk);
         const link = location.origin + location.pathname + '#/activate/' + tok;
         const m = `تم التحقق من دفعك ✔\nاضغط الرابط لتفعيل «${C.APP_NAME}» على جهازك (حتى ${exp}):\n${link}`;
-        const u = await cl.from('nat_licenses').upsert({ device: info.device, name: info.name, phone: info.phone, exp, issued_at: new Date().toISOString() });
+        const u = await cl.from('nat_licenses').upsert({ device: info.device, name: info.name, phone: info.phone, exp, token: tok, issued_at: new Date().toISOString() });
         if (u.error) throw u.error;
         if (reqId) await cl.from('nat_requests').update({ status: 'done' }).eq('id', reqId);
-        $('.out', box).innerHTML = `<div class="notice n-ok" style="margin-top:8px">✔ تم الإصدار. أرسله للمعلم:</div><a class="btn b-gold block" target="_blank" rel="noopener" href="https://wa.me/${esc(waNum(info.phone))}?text=${encodeURIComponent(m)}">📲 إرسال عبر واتساب</a><button class="b-light block cc" style="margin-top:6px">📋 نسخ الرسالة</button>`;
-        $('.cc', box).onclick = () => copyText(m);
+        $('.out', box).innerHTML = `<div class="notice n-ok" style="margin-top:8px">✔ تم التفعيل. سيصل إلى تطبيق المعلم تلقائياً (حتى ${esc(exp)}).</div>`;
       } catch (e) { console.error(e); toast('تعذّر الإصدار: تأكد من المفتاح السري'); }
     };
   };
@@ -676,6 +690,7 @@ window.NAT = { signToken, verifyToken, calc, deviceId, DB: () => DB };
 (async () => {
   try { applyCfg(JSON.parse(localStorage.getItem('nataiji_cfg') || 'null')); } catch (e) {}
   await loadAssets(); await refreshLicense(); route();
+  claimLicense(true).then(ok => { if (ok && /^#?\/?(buy)?$/.test(location.hash)) route(); });
   loadRemote().then(async ch => { if (ch) { await refreshLicense(); if (/^#?\/?(buy)?$/.test(location.hash)) route(); } }).catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
