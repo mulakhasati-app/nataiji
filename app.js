@@ -447,6 +447,7 @@ function pageBuy() {
   const msg = `السلام عليكم، دفعت ثمن تطبيق «${C.APP_NAME}».\nرقم جهازي: ${dev}\nأرفقت صورة الدفع.`;
   app.innerHTML = `${crumbs(['الرئيسية', '#/'], ['التفعيل'])}
     <div class="hero"><h1>🛒 تفعيل «${esc(C.APP_NAME)}»</h1><p>${esc(C.PRICE_TEXT)}</p></div>
+    ${DB.revoked && !PRO ? '<div class="notice n-warn">⛔ أُوقف اشتراك هذا الجهاز. للاستفسار تواصل مع صاحب التطبيق، أو أرسل صورة دفع جديدة أدناه.</div>' : ''}
     ${FREE ? `<div class="notice n-ok">🎁 التطبيق مجاني حالياً حتى ${EXP}، ولا تحتاج إلى الدفع الآن.</div>` : PRO ? `<div class="notice n-ok">✔ تطبيقك مفعّل حتى ${EXP}.</div>` : ''}
     <div class="card"><b>ماذا تحصل عليه؟</b><div style="margin-top:6px">✅ فصول وتلاميذ بلا حد<br>✅ كشف خاص بكل تلميذ بلا علامة تجريبية<br>✅ لوحة الشرف بالميداليات<br>✅ طباعة كل الكشوف (3 في الصفحة) وملف Excel<br>✅ يعمل بلا إنترنت، وبياناتك على هاتفك وحدك</div></div>
     <h2>الخطوات</h2>
@@ -510,10 +511,15 @@ async function claimLicense(silent) {
     const cl = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
     const r = await cl.rpc('nat_claim', { p_device: deviceId() });
     const row = r.data && r.data[0];
+    if (row && row.revoked) {
+      if (!DB.license) return false;
+      DB.license = null; DB.revoked = true; save(); await refreshLicense();
+      if (!silent) toast('أُوقف اشتراك هذا الجهاز'); return true;
+    }
     if (!row || !row.token || row.token === DB.license) return false;
     const v = await verifyToken(row.token);
     if (!v || normDev(v.device) !== deviceId() || new Date(v.exp + 'T23:59:59') < new Date()) return false;
-    DB.license = row.token; save(); await refreshLicense();
+    DB.license = row.token; DB.revoked = false; save(); await refreshLicense();
     if (!silent) toast('🎉 تم التفعيل حتى ' + v.exp);
     return true;
   } catch (e) { return false; }
@@ -623,9 +629,9 @@ async function admPanel(cl, tab) {
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="b-light sm" data-img="${esc(r.image_path)}">🖼️ صورة الدفع</button>
           ${r.status === 'new' ? `<button class="sm" data-act="${esc(r.id)}">✅ تفعيل</button><button class="b-red sm" data-rej="${esc(r.id)}">❌ رفض</button>` : `<button class="b-line sm" data-act="${esc(r.id)}">🔁 إعادة تفعيل</button>`}</div>
         <div class="imgbox"></div><div class="actbox"></div></div>`).join('') : '<div class="notice n-info">لا توجد طلبات هنا.</div>')
-      : (lics.length ? lics.map(l => `<div class="card" data-l="${esc(l.device)}"><div style="display:flex;justify-content:space-between"><b>${esc(l.name || 'بلا اسم')}</b><span class="badge ${l.exp >= today ? 'g' : 'r'}">${l.exp >= today ? 'حتى ' + esc(l.exp) : 'منتهٍ ' + esc(l.exp)}</span></div>
+      : (lics.length ? lics.map(l => `<div class="card" data-l="${esc(l.device)}"><div style="display:flex;justify-content:space-between"><b>${esc(l.name || 'بلا اسم')}</b><span class="badge ${l.revoked ? 'r' : l.exp >= today ? 'g' : 'r'}">${l.revoked ? '⛔ موقوف' : l.exp >= today ? 'حتى ' + esc(l.exp) : 'منتهٍ ' + esc(l.exp)}</span></div>
         <div class="small muted">${esc(l.phone)} · <span class="copy">${esc(l.device)}</span></div>
-        <div style="margin-top:8px"><button class="b-light sm" data-re="${esc(l.device)}">🔁 تجديد الاشتراك</button></div><div class="actbox"></div></div>`).join('') : '<div class="notice n-info">لا يوجد مفعّلون بعد.</div>')}
+        <div style="margin-top:8px"><button class="b-light sm" data-re="${esc(l.device)}">🔁 ${l.revoked ? 'إعادة التفعيل' : 'تجديد الاشتراك'}</button>${l.revoked ? '' : ` <button class="b-red sm" data-stop="${esc(l.device)}">⛔ إيقاف</button>`}</div><div class="actbox"></div></div>`).join('') : '<div class="notice n-info">لا يوجد مفعّلون بعد.</div>')}
     <div style="display:flex;gap:8px;margin-top:12px"><button class="b-line block" id="rf">🔄 تحديث</button><button class="b-line block" id="lo">خروج</button></div>`;
   $$('[data-t]').forEach(a => a.onclick = () => admPanel(cl, a.dataset.t));
   $('#rf').onclick = () => admPanel(cl, tab); $('#lo').onclick = async () => { await cl.auth.signOut(); route(); };
@@ -646,7 +652,7 @@ async function admPanel(cl, tab) {
         const jwk = JSON.parse(localStorage.getItem(OWNERKEY)), exp = $('.ex', box).value, tok = await signToken(info.device, exp, jwk);
         const link = location.origin + location.pathname + '#/activate/' + tok;
         const m = `تم التحقق من دفعك ✔\nاضغط الرابط لتفعيل «${C.APP_NAME}» على جهازك (حتى ${exp}):\n${link}`;
-        const u = await cl.from('nat_licenses').upsert({ device: info.device, name: info.name, phone: info.phone, exp, token: tok, issued_at: new Date().toISOString() });
+        const u = await cl.from('nat_licenses').upsert({ device: info.device, name: info.name, phone: info.phone, exp, token: tok, revoked: false, issued_at: new Date().toISOString() });
         if (u.error) throw u.error;
         if (reqId) await cl.from('nat_requests').update({ status: 'done' }).eq('id', reqId);
         $('.out', box).innerHTML = `<div class="notice n-ok" style="margin-top:8px">✔ تم التفعيل. سيصل إلى تطبيق المعلم تلقائياً (حتى ${esc(exp)}).</div>`;
@@ -654,6 +660,7 @@ async function admPanel(cl, tab) {
     };
   };
   $$('[data-act]').forEach(b => b.onclick = () => { const r = reqs.find(x => x.id === b.dataset.act); issueBox(b.closest('.card').querySelector('.actbox'), r, r.id); });
+  $$('[data-stop]').forEach(b => b.onclick = async () => { if (!confirm('إيقاف اشتراك هذا المعلم؟ سيتوقف تطبيقه عند أول فتح له مع الإنترنت.')) return; const r = await cl.from('nat_licenses').update({ revoked: true }).eq('device', b.dataset.stop); if (r.error) return toast('تعذّر الإيقاف'); toast('تم الإيقاف ⛔'); admPanel(cl, tab); });
   $$('[data-re]').forEach(b => b.onclick = () => { const l = lics.find(x => x.device === b.dataset.re); issueBox(b.closest('.card').querySelector('.actbox'), l, null); });
 }
 
