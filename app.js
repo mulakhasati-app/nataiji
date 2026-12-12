@@ -16,7 +16,7 @@ const KEY = 'nataiji_v1', DEVKEY = 'nataiji_dev', OWNERKEY = 'nataiji_owner';
 const AL = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function genDevice() { const b = crypto.getRandomValues(new Uint8Array(8)); const s = [...b].map(x => AL[x & 31]).join(''); return s.slice(0, 4) + '-' + s.slice(4); }
 function deviceId() { try { let d = localStorage.getItem(DEVKEY); if (!d) { d = genDevice(); localStorage.setItem(DEVKEY, d); } return d; } catch (e) { return 'XXXX-XXXX'; } }
-const fresh = () => ({ v: 1, teacher: '', school: '', topN: 3, license: null, lastBackup: 0, classes: [] });
+const fresh = () => ({ v: 1, teacher: '', school: '', wilaya: '', insp: '', showPct: false, showRemark: false, topN: 3, license: null, lastBackup: 0, classes: [] });
 let DB = (() => { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.v === 1) return d; } catch (e) {} return fresh(); })();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { toast('تعذّر الحفظ: ذاكرة الهاتف ممتلئة'); } }
 try { navigator.storage?.persist?.(); } catch (e) {}
@@ -26,7 +26,7 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
 const normDev = d => String(d || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^(.{4})(.{4})$/, '$1-$2');
-let PRO = false, EXP = '';
+let PRO = false, EXP = '', FREE = false;
 async function verifyToken(tok) {
   try {
     const [p, s] = String(tok || '').trim().split('.'); if (!p || !s) return null;
@@ -43,10 +43,11 @@ async function signToken(device, exp, jwk) {
   return b64u(enc.encode(payload)) + '.' + b64u(sig);
 }
 async function refreshLicense() {
-  PRO = false; EXP = '';
+  PRO = false; EXP = ''; FREE = false;
   const v = DB.license ? await verifyToken(DB.license) : null;
   if (v && normDev(v.device) === deviceId() && new Date(v.exp + 'T23:59:59') >= new Date()) { PRO = true; EXP = v.exp; }
-  $('#hl').innerHTML = PRO ? '<span class="badge g">✔ مفعّل</span>' : '<a href="#/buy"><span class="badge a">نسخة تجريبية</span></a>';
+  if (!PRO && C.FREE_UNTIL && new Date().toISOString().slice(0, 10) <= C.FREE_UNTIL) { PRO = true; FREE = true; EXP = C.FREE_UNTIL; }
+  $('#hl').innerHTML = FREE ? '<span class="badge g">🎁 مجاني</span>' : PRO ? '<span class="badge g">✔ مفعّل</span>' : '<a href="#/buy"><span class="badge a">نسخة تجريبية</span></a>';
 }
 const daysLeft = () => Math.ceil((new Date(EXP + 'T23:59:59') - Date.now()) / 864e5);
 
@@ -111,56 +112,79 @@ function medalDraw(x, cx, cy, r, rank) {
   x.beginPath(); x.arc(cx, cy, r * .78, 0, 7); x.lineWidth = 1.5; x.stroke();
   txt(x, rank, cx, cy + 1, { s: r * 1.05, w: 800, c: rank <= 3 ? '#4a3200' : '#2d3a8c', a: 'center' });
 }
-function watermark(x, W, H) {
-  if (PRO) return; x.save(); x.globalAlpha = .12; x.fillStyle = '#c0392b'; x.rotate(-0.5);
-  for (let yy = 80; yy < H + 400; yy += 170) for (let xx = -200; xx < W + 200; xx += 330) { x.font = `800 26px ${FONT}`; x.textAlign = 'center'; x.fillText('نسخة تجريبية — نتائجي', xx, yy); }
-  x.restore();
-}
+function watermark() {}
+const IMG = {};
+function loadAssets() { return Promise.all(Object.entries(window.ASSETS || {}).map(([k, src]) => new Promise(res => { const i = new Image(); i.onload = () => { IMG[k] = i; res(); }; i.onerror = res; i.src = src; }))); }
 function drawCard(cls, ex, row, total) {
-  const W = 900, rowH = 50, n = ex.subjects.length, H = 470 + n * rowH + 230;
-  const [c, x] = mkCanvas(W, H);
+  /* طبق الأصل من «كشف الدرجات» الرسمي: المقاسات منقولة من النموذج (البطاقة 400×678 مكبّرة 1.6) */
+  const K = 1.6, X = v => (v - 38) * K, Y = v => (v - 38) * K;
+  const n = ex.subjects.length, rows = n + 1, rh = 226.2 / 10 * K;
+  const W = 400 * K, tTop = Y(291.9), hdrB = Y(315), bodyTop = hdrB, totTop = bodyTop + rows * rh;
+  const t1 = 28.7 * K, t2 = 27.6 * K, t3 = 23.1 * K, footTop = totTop + t1 + t2 + t3, footH = 92.8 * K, H = footTop + footH + 3.5 * K * 2;
+  const xR = X(433.8), xS = X(278.4), xV = X(210.5), xN = X(154.1), xL = X(38.5);
+  const [c, x] = mkCanvas(W, H), INK = '#000';
   x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
-  x.lineWidth = 6; x.strokeStyle = '#2d3a8c'; x.strokeRect(14, 14, W - 28, H - 28); x.lineWidth = 2; x.strokeStyle = '#e0a526'; x.strokeRect(26, 26, W - 52, H - 52);
-  const R = W - 60;
-  txt(x, DB.school || '', R, 70, { s: 24, w: 700, c: '#2d3a8c', m: 420 });
-  txt(x, `${lvName(cls)} — ${cls.name}`, R, 106, { s: 21, c: '#6a7090', m: 460 });
-  txt(x, (cls.year ? 'العام الدراسي: ' + cls.year : ''), 60, 70, { s: 21, a: 'left', c: '#6a7090' });
-  txt(x, DB.teacher ? 'المعلم(ة): ' + DB.teacher : '', 60, 106, { s: 21, a: 'left', c: '#6a7090', m: 300 });
-  txt(x, 'كشف الدرجات', W / 2, 175, { s: 50, w: 800, c: '#2d3a8c', a: 'center' });
-  txt(x, 'امتحان: ' + ex.name, W / 2, 222, { s: 25, w: 700, a: 'center', c: '#1d2340', m: 760 });
-  rr(x, 60, 255, W - 120, 78, 14, '#f5f6fb', '#dde1f2');
-  txt(x, 'الاسم', R - 14, 280, { s: 17, c: '#6a7090' });
-  txt(x, row.st.name, R - 14, 312, { s: 30, w: 800, m: 520 });
-  if (row.rank) medalDraw(x, 110, 296, 32, row.rank);
-  const top = 355;
-  rr(x, 60, top, W - 120, 46, 10, '#2d3a8c');
-  txt(x, 'المادة', R - 16, top + 24, { s: 21, w: 700, c: '#fff' });
-  txt(x, 'الدرجة', 400, top + 24, { s: 21, w: 700, c: '#fff', a: 'center' });
-  txt(x, 'من', 230, top + 24, { s: 21, w: 700, c: '#fff', a: 'center' });
-  txt(x, 'النسبة', 120, top + 24, { s: 21, w: 700, c: '#fff', a: 'center' });
-  ex.subjects.forEach((s, i) => {
-    const y = top + 50 + i * rowH, v = row.g[s.id], p = v == null ? null : v / s.max;
-    if (i % 2 === 0) { x.fillStyle = '#f5f6fb'; x.fillRect(60, y, W - 120, rowH); }
-    txt(x, s.n, R - 16, y + 26, { s: 22, w: 600, m: 380 });
-    txt(x, v == null ? '—' : num(v), 400, y + 26, { s: 26, w: 800, a: 'center', c: p == null ? '#6a7090' : p >= .5 ? '#1f8a5b' : '#c0392b' });
-    txt(x, num(s.max), 230, y + 26, { s: 20, a: 'center', c: '#6a7090' });
-    txt(x, p == null ? '' : Math.round(p * 100) + '%', 120, y + 26, { s: 19, a: 'center', c: '#6a7090' });
+  const ln = (x1, y1, x2, y2, w = 1.2) => { x.strokeStyle = INK; x.lineWidth = w; x.beginPath(); x.moveTo(x1, y1); x.lineTo(x2, y2); x.stroke(); };
+  const box = (x1, y1, w, h, lw = 1.2, fill) => { if (fill) { x.fillStyle = fill; x.fillRect(x1, y1, w, h); } x.strokeStyle = INK; x.lineWidth = lw; x.strokeRect(x1, y1, w, h); };
+  // الإطار المزدوج
+  box(1.5, 1.5, W - 3, H - 3, 3.2); box(4.5 * K, 4.5 * K, W - 9 * K, H - 9 * K, 1.2);
+  // الترويسة
+  const hd = [['الجمهورية الاسلامية الموريتانية', 400, 68], ['وزارة التربية وإصلاح النظام التعليمي', 431, 105], ['الإدارة الجهوية بولاية ' + (DB.wilaya || ''), 431, 128], ['مفتشية مقاطعة ' + (DB.insp || '') + ' للتربية', 431, 151], ['مدرسة : ' + (DB.school || ''), 431, 169]];
+  hd.forEach(([t, xr, yy], i) => txt(x, t, X(xr), Y(yy), { s: 15.5, w: 700, c: INK, m: 250 }));
+  if (IMG.emblem) x.drawImage(IMG.emblem, X(152), Y(58), 58 * K, 51 * K);
+  if (IMG.scroll) x.drawImage(IMG.scroll, X(52), Y(52), 96 * K, 132 * K);
+  txt(x, 'القسم ' + (cls.section || ''), X(103.5), Y(84), { s: 17, w: 400, a: 'center', c: INK, m: 100 });
+  txt(x, cls.level !== 'X' ? cls.level : '', X(103.5), Y(124), { s: 26, w: 400, a: 'center', c: INK });
+  // الرقم المدرسي
+  box(xS, Y(182.1), xR - xS, Y(241.1) - Y(182.1), 2.6);
+  txt(x, 'الرقم المدرسي NNS', xR - 6, Y(193), { s: 13.5, w: 700, c: INK });
+  txt(x, row.st.nns || '', (xS + xR) / 2, Y(218), { s: 24, w: 700, a: 'center', c: INK, m: xR - xS - 14 });
+  if (IMG.title) x.drawImage(IMG.title, X(140), Y(196), 137 * K, 40 * K); else txt(x, 'كشف الدرجات', X(208), Y(216), { s: 38, w: 800, a: 'center', c: INK });
+  // الامتحان والعام والاسم
+  txt(x, 'امتحان : ' + ex.name, X(431), Y(257), { s: 23, w: 800, c: INK, m: 300 });
+  txt(x, 'العام الدراسي : ' + (cls.year || ''), X(196), Y(258), { s: 15, w: 700, c: INK, m: 200 });
+  txt(x, 'الاسم : ' + row.st.name, X(431), Y(279), { s: 21, w: 800, c: INK, m: 360 });
+  ln(X(142), Y(285.7), xR, Y(285.7), 1.2);
+  if (row.rank && row.rank <= 3) medalDraw(x, X(75), Y(270), 15, row.rank);
+  // رأس الجدول
+  ln(xL, tTop, xR, tTop, 3.4); ln(xL, hdrB, xR, hdrB, 1.2);
+  ln(xN, tTop, xN, hdrB, 1.2); ln(xS, tTop, xS, hdrB, 1.2);
+  txt(x, 'المواد', (xS + xR) / 2, (tTop + hdrB) / 2 + 3, { s: 17, w: 800, a: 'center', c: INK });
+  txt(x, 'الدرجات', (xN + xS) / 2, (tTop + hdrB) / 2 + 3, { s: 17, w: 800, a: 'center', c: INK });
+  txt(x, 'الملاحظات', (xL + xN) / 2, (tTop + hdrB) / 2 + 3, { s: 17, w: 800, a: 'center', c: INK });
+  // الصفوف: المادة | درجة التلميذ | السقف | الملاحظات
+  for (let i = 0; i < rows; i++) {
+    const y = bodyTop + i * rh, s = ex.subjects[i], v = s ? row.g[s.id] : null;
+    ln(xL, y + rh, xR, y + rh, 1.2);
+    if (!s) continue;
+    txt(x, s.n, xR - 4, y + rh / 2 + 2, { s: 16.5, w: 700, c: INK, m: xR - xS - 8 });
+    txt(x, v == null ? '' : num(v), (xS + xV) / 2, y + rh / 2 + 2, { s: 20, w: 800, a: 'center', c: INK });
+    txt(x, num(s.max), (xV + xN) / 2, y + rh / 2 + 2, { s: 20, w: 800, a: 'center', c: INK });
+  }
+  ln(xN, hdrB, xN, totTop, 1.2); ln(xV, hdrB, xV, totTop, 3.2); ln(xS, hdrB, xS, totTop, 1.2);
+  // المجموع | المعدل | الرتبة
+  const rowsT = [['المجموع', row.n ? num(row.tot) : '', num(total.sm), t1], ['المعدل', row.avg == null ? '' : num(row.avg), '20', t2], ['الرتبة', row.rank ? String(row.rank) : '', row.rank ? 'من ' + total.done : '', t3]];
+  let yy = totTop;
+  rowsT.forEach(([lab, val, mx, h], i) => {
+    if (i === 1) box(xV, yy, xS - xV, h, 3.4, '#d9d9d9');
+    txt(x, lab, xR - 6, yy + h / 2 + 2, { s: 17, w: 800, c: INK });
+    txt(x, val, (xS + xV) / 2, yy + h / 2 + 2, { s: 22, w: 800, a: 'center', c: INK });
+    txt(x, mx, (xV + xN) / 2, yy + h / 2 + 2, { s: i === 2 ? 14 : 22, w: i === 2 ? 700 : 800, a: 'center', c: INK, m: xV - xN - 6 });
+    yy += h; if (i < 2) ln(xN, yy, xR, yy, 1.2);
   });
-  let y = top + 60 + n * rowH;
-  x.fillStyle = '#2d3a8c'; x.fillRect(60, y - 4, W - 120, 3);
-  const bw = (W - 120 - 20) / 3;
-  [['المجموع', num(row.tot) + ' / ' + num(total.sm)], ['المعدل', row.avg == null ? '—' : num(row.avg) + ' / 20'], ['الرتبة', row.rank ? row.rank + ' من ' + total.done : '—']].forEach((b, i) => {
-    const bx = 60 + (2 - i) * (bw + 10);
-    rr(x, bx, y + 12, bw, 100, 14, i === 2 && row.rank && row.rank <= 3 ? '#fff3d6' : '#e8ebfb');
-    txt(x, b[0], bx + bw / 2, y + 40, { s: 20, a: 'center', c: '#6a7090' });
-    txt(x, b[1], bx + bw / 2, y + 84, { s: 30, w: 800, a: 'center', c: '#2d3a8c', m: bw - 12 });
-  });
-  y += 135;
-  if (row.avg != null) { const rm = remark(row.avg); rr(x, 60, y, W - 120, 56, 14, row.avg >= 10 ? '#e3f5ec' : '#fdecea'); txt(x, 'الملاحظة: ' + rm, W / 2, y + 29, { s: 26, w: 800, a: 'center', c: row.avg >= 10 ? '#155c3d' : '#c0392b' }); y += 74; }
-  y += 24;
-  txt(x, 'توقيع المعلم(ة)', R - 20, y, { s: 20, c: '#6a7090' }); txt(x, 'المدير', 160, y, { s: 20, c: '#6a7090', a: 'center' });
-  x.strokeStyle = '#c9cfe6'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(R - 200, y + 56); x.lineTo(R - 20, y + 56); x.moveTo(60, y + 56); x.lineTo(260, y + 56); x.stroke();
-  watermark(x, W, H);
+  ln(xN, totTop, xN, footTop, 1.2); ln(xV, totTop, xV, footTop, 1.2); ln(xS, totTop, xS, footTop, 1.2);
+  ln(xL, totTop, xR, totTop, 3.4); ln(xL, footTop, xR, footTop, 3.4);
+  // خانة الملاحظات في الأسفل: النسبة المئوية والتقدير (اختياريان من الإعدادات)
+  if (row.avg != null) {
+    const lines = []; if (DB.showPct) lines.push('النسبة: ' + num(row.avg * 5) + '%'); if (DB.showRemark) lines.push(remark(row.avg));
+    lines.forEach((t, i) => txt(x, t, (xL + xN) / 2, totTop + (t1 + t2 + t3) / (lines.length + 1) * (i + 1), { s: 18, w: 800, a: 'center', c: INK, m: xN - xL - 10 }));
+  }
+  // التواقيع
+  ln(xL, footTop + footH, xR, footTop + footH, 3.4);
+  txt(x, 'توقيع المعلم(ة)', xR - 8, footTop + 36 * K, { s: 19, w: 800, c: INK });
+  txt(x, DB.teacher || '', xR - 8, footTop + 62 * K, { s: 14, c: '#444', m: 220 });
+  txt(x, 'المدير', X(110), footTop + 36 * K, { s: 19, w: 800, a: 'center', c: INK });
+  ln(xL, tTop, xL, footTop + footH, 3.2); ln(xR, tTop, xR, footTop + footH, 3.2);
   return c;
 }
 function drawHonor(cls, ex, total) {
@@ -204,7 +228,7 @@ function pageHome() {
     ${DB.classes.length ? DB.classes.map(c => `<a class="row" href="#/c/${c.id}"><span style="font-size:24px">🏫</span><span class="grow"><b>${esc(c.name)}</b><br><small class="muted">${esc(lvName(c))} · ${c.students.length} تلميذاً · ${c.exams.length} امتحاناً</small></span><span>‹</span></a>`).join('')
       : '<div class="notice n-info">ابدأ بإنشاء فصلك الأول، ثم أضف أسماء التلاميذ.</div>'}
     <a class="btn block" href="#/new" style="margin-top:6px">＋ فصل جديد</a>
-    ${PRO ? `<div class="notice n-ok" style="margin-top:14px">✔ التطبيق مفعّل حتى ${EXP}${daysLeft() <= 30 ? ' (بقي ' + daysLeft() + ' يوماً)' : ''}</div>` : `<div class="notice n-warn" style="margin-top:14px">النسخة التجريبية: ${C.TRIAL.classes} فصل و${C.TRIAL.students} تلاميذ، والصور عليها علامة «نسخة تجريبية».</div>`}
+    ${FREE ? `<div class="notice n-ok" style="margin-top:14px">🎁 التطبيق مجاني حالياً بكل مزاياه حتى ${EXP}.</div>` : PRO ? `<div class="notice n-ok" style="margin-top:14px">✔ التطبيق مفعّل حتى ${EXP}${daysLeft() <= 30 ? ' (بقي ' + daysLeft() + ' يوماً)' : ''}</div>` : `<div class="notice n-warn" style="margin-top:14px">النسخة التجريبية: ${C.TRIAL.classes} فصل و${C.TRIAL.students} تلاميذ فقط. فعّل التطبيق لإزالة الحدود.</div>`}
     <h2>النسخ الاحتياطي</h2>
     <div class="card"><div class="small muted">بياناتك محفوظة على هذا الهاتف فقط (لا تُرفع إلى أي مكان). احفظ نسخة احتياطية بين حين وآخر، خاصة قبل تغيير الهاتف أو مسح بيانات المتصفح.</div>
       <div style="margin-top:6px">${bk === null ? '<span class="badge r">لم تحفظ نسخة بعد</span>' : bk > 14 ? `<span class="badge a">آخر نسخة منذ ${bk} يوماً</span>` : `<span class="badge g">آخر نسخة منذ ${bk} يوماً</span>`}</div>
@@ -213,10 +237,18 @@ function pageHome() {
     <h2>بياناتي</h2>
     <div class="card"><label style="margin-top:0">اسم المعلم(ة)</label><input id="st" value="${esc(DB.teacher)}" placeholder="يظهر في الكشف">
       <label>اسم المدرسة</label><input id="ss" value="${esc(DB.school)}" placeholder="يظهر في الكشف">
+      <label>الولاية</label><input id="sw" value="${esc(DB.wilaya || '')}" placeholder="مثال: ترارزة">
+      <label>المفتشية (المقاطعة)</label><input id="si" value="${esc(DB.insp || '')}" placeholder="مثال: كرمسين">
+      <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="sp" style="width:auto" ${DB.showPct ? 'checked' : ''}> إظهار النسبة المئوية في الكشف</label>
+      <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="sr" style="width:auto" ${DB.showRemark ? 'checked' : ''}> إظهار التقدير (ممتاز، جيد…) في الكشف</label>
       <label>عدد الأوائل في لوحة الشرف</label><select id="sn">${[3, 5, 10].map(n => `<option ${DB.topN === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
     <button class="b-light block" id="inst" style="display:${installEv ? '' : 'none'};margin-top:8px">📲 تثبيت التطبيق على الهاتف</button>
     <p class="muted small" style="text-align:center;margin-top:18px">رقم جهازك: <span class="copy">${deviceId()}</span> · <a href="#/admin">المالك</a></p>`;
   ['st', 'ss'].forEach(id => $('#' + id).oninput = e => { DB[id === 'st' ? 'teacher' : 'school'] = e.target.value.trim(); save(); });
+  $('#sw').oninput = e => { DB.wilaya = e.target.value.trim(); save(); };
+  $('#si').oninput = e => { DB.insp = e.target.value.trim(); save(); };
+  $('#sp').onchange = e => { DB.showPct = e.target.checked; save(); };
+  $('#sr').onchange = e => { DB.showRemark = e.target.checked; save(); };
   $('#sn').onchange = e => { DB.topN = +e.target.value; save(); };
   $('#inst').onclick = async () => { if (installEv) { installEv.prompt(); installEv = null; } };
   $('#bkx').onclick = exportBackup; $('#bki').onclick = () => $('#bkf').click();
@@ -244,12 +276,13 @@ function pageNew() {
     <label>اسم الفصل</label><input id="n" placeholder="مثال: السنة الثالثة — الفوج أ">
     <label>المستوى (يحدد المواد وسقف كل مادة)</label>
     <select id="lv">${Object.entries(PRESETS).map(([k, v]) => `<option value="${k}">${esc(v[0])}${k !== 'X' ? ' (' + k + ')' : ''}</option>`).join('')}</select>
+    <label>رقم القسم (اختياري)</label><input id="sec" placeholder="مثال: 1" inputmode="numeric">
     <label>العام الدراسي</label><input id="y" value="2026-2027">
     <div class="notice n-info small">المواد وسقوفها منقولة من كشوف الدرجات الرسمية (المجموع 200 والمعدل من 20)، وتستطيع تعديلها لكل امتحان.</div>
     <button class="block" id="ok" style="margin-top:10px">إنشاء الفصل</button>`;
   $('#ok').onclick = () => {
     const n = $('#n').value.trim(); if (!n) return toast('اكتب اسم الفصل');
-    const c = { id: uid(), name: n, level: $('#lv').value, year: $('#y').value.trim(), students: [], exams: [] };
+    const c = { id: uid(), name: n, level: $('#lv').value, section: $('#sec').value.trim(), year: $('#y').value.trim(), students: [], exams: [] };
     DB.classes.push(c); save(); go('#/c/' + c.id);
   };
 }
@@ -274,7 +307,7 @@ function pageClass(cid, tab) {
   }
   app.innerHTML = `${crumbs(['الرئيسية', '#/'], [c.name])}<h1>${esc(c.name)}</h1>${tabs}
     <div class="muted small" style="margin-bottom:8px">${esc(lvName(c))}${c.year ? ' · ' + esc(c.year) : ''}</div>
-    ${c.students.length ? c.students.map((s, i) => `<div class="row"><span class="muted" style="min-width:26px">${i + 1}</span><b class="grow">${esc(s.name)}</b><button class="b-light sm" data-rn="${s.id}">✏️</button><button class="b-red sm" data-dl="${s.id}">🗑️</button></div>`).join('')
+    ${c.students.length ? c.students.map((s, i) => `<div class="row"><span class="muted" style="min-width:26px">${i + 1}</span><span class="grow"><b>${esc(s.name)}</b>${s.nns ? `<br><small class="muted">NNS: ${esc(s.nns)}</small>` : ''}</span><button class="b-light sm" data-rn="${s.id}">✏️</button><button class="b-red sm" data-dl="${s.id}">🗑️</button></div>`).join('')
       : '<div class="notice n-info">أضف أسماء التلاميذ: اسماً اسماً، أو الصق قائمة كاملة (اسم في كل سطر).</div>'}
     <div class="card" style="margin-top:10px"><label style="margin-top:0">إضافة تلاميذ (اسم في كل سطر)</label><textarea id="nm" placeholder="محمد ولد أحمد&#10;فاطمة بنت سالم&#10;…"></textarea>
       <button class="block" id="add" style="margin-top:8px">＋ إضافة</button></div>
@@ -286,7 +319,7 @@ function pageClass(cid, tab) {
     for (const n of names) { if (!limitCheck('student', c)) break; c.students.push({ id: uid(), name: n }); added++; }
     save(); if (added) { toast(`أُضيف ${added} ✔`); route(); }
   };
-  $$('[data-rn]').forEach(b => b.onclick = () => { const s = c.students.find(x => x.id === b.dataset.rn), n = prompt('الاسم', s.name); if (n && n.trim()) { s.name = n.trim(); save(); route(); } });
+  $$('[data-rn]').forEach(b => b.onclick = () => { const s = c.students.find(x => x.id === b.dataset.rn), n = prompt('الاسم', s.name); if (n && n.trim()) { s.name = n.trim(); const k = prompt('الرقم المدرسي NNS (اختياري)', s.nns || ''); if (k !== null) s.nns = k.trim(); save(); route(); } });
   $$('[data-dl]').forEach(b => b.onclick = () => { if (!confirm('حذف التلميذ ونقاطه؟')) return; c.students = c.students.filter(x => x.id !== b.dataset.dl); c.exams.forEach(e => delete e.grades[b.dataset.dl]); save(); route(); });
   $('#dc').onclick = () => { if (!confirm('حذف الفصل بكل تلاميذه وامتحاناته؟ لا رجعة فيه.')) return; DB.classes = DB.classes.filter(x => x.id !== cid); save(); go('#/'); };
 }
@@ -414,7 +447,7 @@ function pageBuy() {
   const msg = `السلام عليكم، دفعت ثمن تطبيق «${C.APP_NAME}».\nرقم جهازي: ${dev}\nأرفقت صورة الدفع.`;
   app.innerHTML = `${crumbs(['الرئيسية', '#/'], ['التفعيل'])}
     <div class="hero"><h1>🛒 تفعيل «${esc(C.APP_NAME)}»</h1><p>${esc(C.PRICE_TEXT)}</p></div>
-    ${PRO ? `<div class="notice n-ok">✔ تطبيقك مفعّل حتى ${EXP}.</div>` : ''}
+    ${FREE ? `<div class="notice n-ok">🎁 التطبيق مجاني حالياً حتى ${EXP}، ولا تحتاج إلى الدفع الآن.</div>` : PRO ? `<div class="notice n-ok">✔ تطبيقك مفعّل حتى ${EXP}.</div>` : ''}
     <div class="card"><b>ماذا تحصل عليه؟</b><div style="margin-top:6px">✅ فصول وتلاميذ بلا حد<br>✅ كشف خاص بكل تلميذ بلا علامة تجريبية<br>✅ لوحة الشرف بالميداليات<br>✅ طباعة كل الكشوف (3 في الصفحة) وملف Excel<br>✅ يعمل بلا إنترنت، وبياناتك على هاتفك وحدك</div></div>
     <h2>الخطوات</h2>
     <div class="card"><b>1) ادفع المبلغ</b> على أحد الأرقام:${C.PAY.map(p => `<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><span class="grow"><b>${esc(p.name)}</b> <span class="copy">${esc(p.number)}</span></span><button class="b-light sm" data-cp="${esc(p.number)}">نسخ</button></div>`).join('')}</div>
@@ -523,7 +556,42 @@ function admLogin(cl) {
     route();
   };
 }
+const admTabs = (tab, nNew, nLic) => `<div class="tabs"><a class="${tab === 'new' ? 'on' : ''}" data-t="new">🆕 جديدة${nNew != null ? ' (' + nNew + ')' : ''}</a><a class="${tab === 'done' ? 'on' : ''}" data-t="done">السجل</a><a class="${tab === 'lic' ? 'on' : ''}" data-t="lic">✔ المفعّلون${nLic != null ? ' (' + nLic + ')' : ''}</a><a class="${tab === 'set' ? 'on' : ''}" data-t="set">⚙️</a></div>`;
+async function admSettings(cl) {
+  const r = await cl.from('nat_settings').select('*').eq('id', 1).maybeSingle();
+  if (r.error) { app.innerHTML = `<div class="notice n-warn">تعذّر التحميل: ${esc(r.error.message)}<br>شغّل ملف add-nataiji3.sql أولاً.</div>`; return; }
+  const s = r.data || {}, pay = (Array.isArray(s.pay) && s.pay.length ? s.pay : C.PAY).map(p => p.name + ' | ' + p.number).join('\n');
+  const today = new Date().toISOString().slice(0, 10), freeNow = s.free_until && s.free_until >= today;
+  app.innerHTML = `${crumbs(['الرئيسية', '#/'], ['لوحة المالك'])}<h1>🛠️ لوحة المالك</h1>${admTabs('set')}
+    <div class="card"><b>🎁 المجانية</b>
+      <div class="notice ${freeNow ? 'n-ok' : 'n-info'}" style="margin-top:8px">${freeNow ? 'التطبيق مجاني الآن حتى ' + esc(s.free_until) + ' (كل المزايا لكل المعلمين).' : 'التطبيق غير مجاني: المعلم يدفع ليفعّل.'}</div>
+      <label style="margin-top:6px">مجاني حتى تاريخ (اتركه فارغاً لإنهاء المجانية)</label><input type="date" id="fu" value="${esc(s.free_until || '')}">
+      <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button class="b-light sm" id="f1">مجاني حتى نهاية السنة الميلادية</button><button class="b-light sm" id="f2">مجاني بلا نهاية</button><button class="b-red sm" id="f0">إنهاء المجانية</button></div></div>
+    <div class="card"><b>💰 السعر والحدود</b>
+      <label style="margin-top:6px">نص السعر (كما يظهر في صفحة الشراء)</label><input id="pt" value="${esc(s.price_text || C.PRICE_TEXT)}">
+      <div style="display:flex;gap:8px"><div style="flex:1"><label>فصول التجربة</label><input id="tc" type="number" inputmode="numeric" min="0" value="${s.trial_classes ?? C.TRIAL.classes}"></div><div style="flex:1"><label>تلاميذ التجربة</label><input id="ts" type="number" inputmode="numeric" min="0" value="${s.trial_students ?? C.TRIAL.students}"></div></div>
+      <label>آخر يوم صلاحية يُقترح عند التفعيل</label><input type="date" id="de" value="${esc(s.default_expiry || C.DEFAULT_EXPIRY)}"></div>
+    <div class="card"><b>📲 الدفع</b>
+      <label style="margin-top:6px">رقم واتساب استقبال الطلبات</label><input id="ow" dir="ltr" style="text-align:right" value="${esc(s.owner_wa || C.OWNER_WA)}">
+      <label>طرق الدفع (سطر لكل طريقة: الاسم | الرقم)</label><textarea id="py" style="min-height:90px">${esc(pay)}</textarea></div>
+    <button class="block" id="sv">💾 حفظ الإعدادات</button><button class="b-line block" id="lo" style="margin-top:8px">خروج</button>`;
+  $$('[data-t]').forEach(a => a.onclick = () => admPanel(cl, a.dataset.t));
+  $('#f1').onclick = () => { $('#fu').value = new Date().getFullYear() + '-12-31'; };
+  $('#f2').onclick = () => { $('#fu').value = '2099-12-31'; };
+  $('#f0').onclick = () => { $('#fu').value = ''; };
+  $('#lo').onclick = async () => { await cl.auth.signOut(); route(); };
+  $('#sv').onclick = async () => {
+    const payArr = $('#py').value.split('\n').map(l => l.split('|').map(x => x.trim())).filter(p => p[0] && p[1]).map(p => ({ name: p[0], number: p[1] }));
+    const row = { id: 1, free_until: $('#fu').value || null, price_text: $('#pt').value.trim(), trial_classes: Math.max(0, parseInt($('#tc').value) || 0), trial_students: Math.max(0, parseInt($('#ts').value) || 0),
+      default_expiry: $('#de').value || null, owner_wa: $('#ow').value.replace(/\D/g, ''), pay: payArr, updated_at: new Date().toISOString() };
+    if (!row.price_text || !payArr.length) return toast('اكتب السعر وطريقة دفع واحدة على الأقل');
+    const u = await cl.from('nat_settings').upsert(row);
+    if (u.error) return toast('تعذّر الحفظ: ' + u.error.message);
+    toast('تم الحفظ ✔ — تصل التغييرات لكل التطبيقات عند فتحها'); admSettings(cl);
+  };
+}
 async function admPanel(cl, tab) {
+  if (tab === 'set') return admSettings(cl);
   const [rq, lc] = await Promise.all([
     cl.from('nat_requests').select('*').order('created_at', { ascending: false }).limit(100),
     cl.from('nat_licenses').select('*').order('issued_at', { ascending: false }).limit(200)]);
@@ -532,7 +600,7 @@ async function admPanel(cl, tab) {
   const list = tab === 'new' ? reqs.filter(r => r.status === 'new') : tab === 'done' ? reqs.filter(r => r.status !== 'new') : null;
   const today = new Date().toISOString().slice(0, 10);
   app.innerHTML = `${crumbs(['الرئيسية', '#/'], ['لوحة المالك'])}<h1>🛠️ لوحة المالك</h1>
-    <div class="tabs"><a class="${tab === 'new' ? 'on' : ''}" data-t="new">🆕 جديدة (${nNew})</a><a class="${tab === 'done' ? 'on' : ''}" data-t="done">السجل</a><a class="${tab === 'lic' ? 'on' : ''}" data-t="lic">✔ المفعّلون (${lics.length})</a></div>
+    ${admTabs(tab, nNew, lics.length)}
     ${list ? (list.length ? list.map(r => `<div class="card" data-r="${esc(r.id)}">
         <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(r.name || 'بلا اسم')}</b><span class="badge ${r.status === 'new' ? 'a' : r.status === 'done' ? 'g' : 'r'}">${r.status === 'new' ? 'جديد' : r.status === 'done' ? 'مُفعَّل' : 'مرفوض'}</span></div>
         <div class="small muted">${new Date(r.created_at).toLocaleString('ar-u-nu-latn')}</div>
@@ -575,6 +643,25 @@ async function admPanel(cl, tab) {
   $$('[data-re]').forEach(b => b.onclick = () => { const l = lics.find(x => x.device === b.dataset.re); issueBox(b.closest('.card').querySelector('.actbox'), l, null); });
 }
 
+/* ---------- إعدادات يتحكم بها المالك عن بُعد (المجانية والأسعار…) ---------- */
+function applyCfg(s) {
+  if (!s) return;
+  if (s.price_text) C.PRICE_TEXT = s.price_text; if (s.owner_wa) C.OWNER_WA = s.owner_wa;
+  if (Array.isArray(s.pay) && s.pay.length) C.PAY = s.pay;
+  if (Number.isInteger(s.trial_classes)) C.TRIAL.classes = s.trial_classes; if (Number.isInteger(s.trial_students)) C.TRIAL.students = s.trial_students;
+  if (s.default_expiry) C.DEFAULT_EXPIRY = s.default_expiry; C.FREE_UNTIL = s.free_until || '';
+}
+async function loadRemote() {
+  try { applyCfg(JSON.parse(localStorage.getItem('nataiji_cfg') || 'null')); } catch (e) {}
+  if (!window.supabase || !navigator.onLine) return false;
+  try {
+    const cl = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    const r = await Promise.race([cl.from('nat_settings').select('*').eq('id', 1).maybeSingle(), new Promise(res => setTimeout(() => res(null), 4000))]);
+    if (r && r.data) { const old = localStorage.getItem('nataiji_cfg'), nw = JSON.stringify(r.data); localStorage.setItem('nataiji_cfg', nw); applyCfg(r.data); return old !== nw; }
+  } catch (e) {}
+  return false;
+}
+
 /* ---------- المسارات ---------- */
 const routes = {
   '': pageHome, new: pageNew, c: pageClass, e: pageExam, subj: pageSubjects, g: pageGrades, gs: pageStudentGrades, r: pageResults, card: pageCard, buy: pageBuy, issue: pageIssue, admin: pageAdmin,
@@ -587,7 +674,9 @@ function route() {
 window.addEventListener('hashchange', route);
 window.NAT = { signToken, verifyToken, calc, deviceId, DB: () => DB };
 (async () => {
-  await refreshLicense(); route();
+  try { applyCfg(JSON.parse(localStorage.getItem('nataiji_cfg') || 'null')); } catch (e) {}
+  await loadAssets(); await refreshLicense(); route();
+  loadRemote().then(async ch => { if (ch) { await refreshLicense(); if (/^#?\/?(buy)?$/.test(location.hash)) route(); } }).catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 })();
