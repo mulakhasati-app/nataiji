@@ -575,16 +575,28 @@ function pageBuy() {
 }
 /* إرسال صورة الدفع إلى خادم الاستقبال (صورة مضغوطة + طلب مرتبط برقم الجهاز) */
 async function compressImg(file) {
-  const bmp = await createImageBitmap(file), k = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
-  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('img')), 'image/jpeg', 0.82));
+  /* نحاول عدة طرق لقراءة الصورة، فبعض الهواتف ترفض إحداها */
+  const load = async () => {
+    try { const b = await createImageBitmap(file); return { src: b, w: b.width, h: b.height }; } catch (e) {}
+    return new Promise((res, rej) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => res({ src: im, w: im.naturalWidth, h: im.naturalHeight, u }); im.onerror = () => rej(new Error('img')); im.src = u; });
+  };
+  try {
+    const d = await load(), k = Math.min(1, 1400 / Math.max(d.w, d.h));
+    const c = document.createElement('canvas'); c.width = Math.round(d.w * k); c.height = Math.round(d.h * k);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(d.src, 0, 0, c.width, c.height);
+    if (d.u) URL.revokeObjectURL(d.u);
+    const b = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.82));
+    if (b) return b;
+  } catch (e) { console.warn('compress failed', e); }
+  /* آخر حل: نرسل الصورة الأصلية إن كانت مناسبة */
+  if (/^image\/(jpeg|png|webp)$/.test(file.type) && file.size <= 3 * 1024 * 1024) return file;
+  throw new Error('تعذّر قراءة الصورة، اختر صورة أخرى (JPG أو PNG)');
 }
 async function sendReceipt(file, name, phone) {
   if (!window.supabase) throw new Error('offline');
   const cl = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   const dev = deviceId(), blob = await compressImg(file), path = dev + '/' + Date.now() + '.jpg';
-  const u = await cl.storage.from('nat-receipts').upload(path, blob, { contentType: 'image/jpeg' });
+  const u = await cl.storage.from('nat-receipts').upload(path, blob, { contentType: blob.type || 'image/jpeg' });
   if (u.error) throw u.error;
   const r = await cl.from('nat_requests').insert({ device: dev, name, phone, image_path: path });
   if (r.error) throw r.error;
