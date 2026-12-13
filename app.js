@@ -318,10 +318,21 @@ function pageClass(cid, tab) {
     <div class="muted small" style="margin-bottom:8px">${esc(lvName(c))}${c.year ? ' · ' + esc(c.year) : ''}</div>
     ${c.students.length ? c.students.map((s, i) => `<div class="row"><span class="muted" style="min-width:26px">${i + 1}</span><span class="grow"><b>${esc(s.name)}</b>${s.nns ? `<br><small class="muted">NNS: ${esc(s.nns)}</small>` : ''}</span><button class="b-light sm" data-rn="${s.id}">✏️</button><button class="b-red sm" data-dl="${s.id}">🗑️</button></div>`).join('')
       : '<div class="notice n-info">أضف أسماء التلاميذ: اسماً اسماً، أو الصق قائمة كاملة (اسم في كل سطر).</div>'}
-    <div class="card" style="margin-top:10px"><label style="margin-top:0">إضافة تلاميذ (اسم في كل سطر)</label><textarea id="nm" placeholder="محمد ولد أحمد&#10;فاطمة بنت سالم | 1234567&#10;…"></textarea>
-      <div class="small muted" style="margin-top:6px">الرقم المدرسي اختياري: اكتبه بعد الاسم وبينهما العلامة |</div>
-      <button class="block" id="add" style="margin-top:8px">＋ إضافة</button></div>
+    <div class="card" style="margin-top:10px"><b>إضافة تلميذ</b>
+      <label>اسم التلميذ</label><input id="an" maxlength="80" placeholder="مثال: محمد ولد أحمد">
+      <label>الرقم المدرسي NNS <span class="muted small">(اختياري)</span></label><input id="ak" inputmode="numeric" maxlength="20" placeholder="يظهر في مربع الكشف" style="direction:ltr;text-align:right">
+      <button class="block" id="a1" style="margin-top:10px">＋ إضافة التلميذ</button></div>
+    <div class="card"><b>أو الصق قائمة كاملة</b><div class="small muted" style="margin-top:4px">اسم في كل سطر. إن أردت الرقم المدرسي فاكتبه بعد الاسم وبينهما العلامة |</div>
+      <textarea id="nm" placeholder="محمد ولد أحمد&#10;فاطمة بنت سالم | 1234567&#10;…"></textarea>
+      <button class="b-light block" id="add" style="margin-top:8px">＋ إضافة القائمة</button></div>
     <button class="b-red block" id="dc" style="margin-top:16px">🗑️ حذف هذا الفصل</button>`;
+  $('#a1').onclick = () => {
+    const n = $('#an').value.trim(), k = $('#ak').value.trim();
+    if (!n) return toast('اكتب اسم التلميذ');
+    if (!limitCheck('student', c)) return;
+    const st = { id: uid(), name: n }; if (k) st.nns = k; c.students.push(st); save(); toast('أُضيف ✔'); route();
+    setTimeout(() => { const f = $('#an'); f && f.focus(); }, 50);
+  };
   $('#add').onclick = () => {
     const names = $('#nm').value.split('\n').map(s => s.replace(/^\s*\d+\s*[-.)]\s*/, '').trim()).filter(Boolean).map(l => { const [a, b] = l.split('|'); return { n: a.trim(), k: (b || '').trim() }; }).filter(o => o.n);
     if (!names.length) return toast('اكتب اسماً واحداً على الأقل');
@@ -502,8 +513,9 @@ function showTour() {
   const inApp = window.matchMedia && matchMedia('(display-mode: standalone)').matches;
   const S = [
     ['👋', 'أهلاً بك في «نتائجي»', 'تُدخل درجات تلاميذك فيحسب التطبيق المجموع والمعدل والرتبة، ويصنع لك كشفاً رسمياً لكل تلميذ.' + (inApp ? '' : '<div class="tnote">📲 <b>ثبّته على هاتفك:</b> من قائمة المتصفح ⋮ اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»، فيعمل كأي تطبيق.<br><button type="button" id="tinst" style="display:' + (installEv ? 'block' : 'none') + ';margin-top:8px">📲 تثبيت الآن</button></div>')],
+    ['📝', 'أولاً: أكمل بياناتك', 'تظهر في ترويسة كل كشف. يمكنك تعديلها لاحقاً من «بياناتي» في الصفحة الرئيسية.<div class="tform"><input id="tt" placeholder="اسم المعلم(ة)"><input id="ts" placeholder="اسم المدرسة"><input id="tw" placeholder="الولاية (مثال: ترارزة)"><input id="ti" placeholder="المفتشية (مثال: كرمسين)"></div>'],
     ['🏫', '١) أنشئ فصلاً', 'اضغط «＋ فصل جديد» واختر المستوى (من الأولى إلى السادسة). تأتي المواد وسقف كل مادة جاهزة، وتستطيع تعديلها.'],
-    ['👥', '٢) أضف التلاميذ', 'اكتب الأسماء اسماً في كل سطر، أو الصق قائمة كاملة.<br>الرقم المدرسي اختياري: اكتبه بعد الاسم وبينهما العلامة <b>|</b>'],
+    ['👥', '٢) أضف التلاميذ', 'اكتب اسم التلميذ ثم رقمه المدرسي في خانته الخاصة (اختياري)، أو الصق قائمة كاملة اسماً في كل سطر.'],
     ['✍️', '٣) أدخل الدرجات', 'أنشئ امتحاناً ثم اختر مادة واكتب نقطة كل تلميذ. اضغط «غائب» للتلميذ الغائب (تُحسب له صفراً). يمنعك التطبيق من تجاوز سقف المادة.'],
     ['🏆', '٤) النتائج والكشوف', 'يظهر الترتيب والمعدل تلقائياً. لكل تلميذ كشف تحفظه صورة أو PDF أو ترسله لولي أمره. ولوحة شرف للأوائل، وطباعة ٤ كشوف في الصفحة.<br>الميداليات والنسبة المئوية والرقم المدرسي كلها اختيارية من «بياناتي» في الصفحة الرئيسية.'],
     ['💾', '٥) احفظ نسخة احتياطية', 'بياناتك على هاتفك وحدك. اضغط «حفظ نسخة» في الصفحة الرئيسية من حين لآخر، خاصة قبل تغيير الهاتف.<br>النسخة التجريبية: فصل واحد و٥ تلاميذ. وللفتح الكامل اضغط «نسخة تجريبية» أعلى الشاشة.']
@@ -517,6 +529,7 @@ function showTour() {
       <div style="display:flex;gap:8px"><button type="button" class="b-light" id="tp" style="flex:1;${i ? '' : 'visibility:hidden'}">→ السابق</button><button type="button" id="tn" style="flex:2">${i === S.length - 1 ? 'ابدأ الآن ✔' : 'التالي ←'}</button></div>
       <button type="button" class="b-line" id="tx" style="margin-top:8px;width:100%;${i === S.length - 1 ? 'display:none' : ''}">تخطّي</button></div>`;
     $('#tp').onclick = () => { i--; draw(); }; $('#tn').onclick = () => { if (i === S.length - 1) done(); else { i++; draw(); } }; $('#tx').onclick = done;
+    [['tt', 'teacher'], ['ts', 'school'], ['tw', 'wilaya'], ['ti', 'insp']].forEach(([id, k]) => { const el = $('#' + id); if (el) { el.value = DB[k] || ''; el.oninput = () => { DB[k] = el.value.trim(); save(); }; } });
     const ti = $('#tinst'); if (ti) ti.onclick = async () => { if (installEv) { installEv.prompt(); installEv = null; ti.style.display = 'none'; } };
   };
   draw();
