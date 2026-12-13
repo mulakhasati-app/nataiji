@@ -568,7 +568,7 @@ function pageBuy() {
     if (!rfile) return toast('اختر صورة الدفع');
     $('#rsend').disabled = true; $('#rsend').textContent = 'جارٍ الإرسال…';
     try { await sendReceipt(rfile, $('#rnm').value.trim(), phone); DB.pending = { at: Date.now(), phone }; save(); toast('تم إرسال الطلب ✔'); pageBuy(); }
-    catch (er) { console.error(er); $('#rsend').disabled = false; $('#rsend').textContent = '📤 إرسال الطلب'; toast(navigator.onLine ? 'تعذّر الإرسال، حاول لاحقاً' : 'لا يوجد اتصال بالإنترنت'); }
+    catch (er) { console.error(er); $('#rsend').disabled = false; $('#rsend').textContent = '📤 إرسال الطلب'; toast(navigator.onLine ? 'تعذّر الإرسال: ' + String((er && (er.message || er.error || er.code)) || er).slice(0, 90) : 'لا يوجد اتصال بالإنترنت'); }
   };
   $('#chk').onclick = async () => { $('#chk').disabled = true; const ok = await claimLicense(); $('#chk').disabled = false; if (ok) go('#/'); else toast(navigator.onLine ? 'لم يُفعَّل بعد، سنخبرك فور التحقق من الدفع' : 'لا يوجد اتصال بالإنترنت'); };
   if (DB.pending && !PRO) { clearInterval(pageBuy._t); pageBuy._t = setInterval(async () => { if (!/#\/buy/.test(location.hash)) return clearInterval(pageBuy._t); if (await claimLicense()) { clearInterval(pageBuy._t); go('#/'); } }, 15000); }
