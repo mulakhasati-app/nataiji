@@ -792,8 +792,15 @@ window.NAT = { signToken, verifyToken, calc, deviceId, DB: () => DB };
   try { applyCfg(JSON.parse(localStorage.getItem('nataiji_cfg') || 'null')); } catch (e) {}
   await loadAssets(); await refreshLicense(); route();
   if (!DB.tour && !/activate|admin|issue/.test(location.hash)) showTour();
-  claimLicense(true).then(ok => { if (ok && /^#?\/?(buy)?$/.test(location.hash)) route(); });
-  loadRemote().then(async ch => { if (ch) { await refreshLicense(); if (/^#?\/?(buy)?$/.test(location.hash)) route(); } }).catch(() => {});
+  /* إعادة رسم الصفحة بعد تحديث الإعدادات أو التفعيل، دون مسح ما يكتبه المستخدم أو الصورة التي اختارها */
+  const safeRoute = () => {
+    if (!/^#?\/?(buy)?$/.test(location.hash)) return;
+    const rf = $('#rf'), ae = document.activeElement;
+    if ((rf && rf.files && rf.files.length) || (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) { refreshLicense(); return; }
+    route();
+  };
+  claimLicense(true).then(ok => { if (ok) safeRoute(); });
+  loadRemote().then(async ch => { if (ch) { await refreshLicense(); safeRoute(); } }).catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 })();
