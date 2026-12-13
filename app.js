@@ -16,7 +16,8 @@ const KEY = 'nataiji_v1', DEVKEY = 'nataiji_dev', OWNERKEY = 'nataiji_owner';
 const AL = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function genDevice() { const b = crypto.getRandomValues(new Uint8Array(8)); const s = [...b].map(x => AL[x & 31]).join(''); return s.slice(0, 4) + '-' + s.slice(4); }
 function deviceId() { try { let d = localStorage.getItem(DEVKEY); if (!d) { d = genDevice(); localStorage.setItem(DEVKEY, d); } return d; } catch (e) { return 'XXXX-XXXX'; } }
-const fresh = () => ({ v: 1, teacher: '', school: '', wilaya: '', insp: '', showPct: false, showRemark: false, topN: 3, license: null, lastBackup: 0, classes: [] });
+const ABS = 'غ'; /* قيمة «غائب» في النقاط */
+const fresh = () => ({ v: 1, teacher: '', school: '', wilaya: '', insp: '', showPct: false, showRemark: false, showMedals: true, showNns: true, topN: 3, tour: false, license: null, lastBackup: 0, classes: [] });
 let DB = (() => { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.v === 1) return d; } catch (e) {} return fresh(); })();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { toast('تعذّر الحفظ: ذاكرة الهاتف ممتلئة'); } }
 try { navigator.storage?.persist?.(); } catch (e) {}
@@ -71,7 +72,7 @@ function calc(cls, ex) {
   const sm = ex.subjects.reduce((a, s) => a + s.max, 0);
   const rows = cls.students.map(st => {
     const g = ex.grades[st.id] || {}; let tot = 0, n = 0;
-    ex.subjects.forEach(s => { if (g[s.id] !== undefined && g[s.id] !== null) { tot += g[s.id]; n++; } });
+    ex.subjects.forEach(s => { if (g[s.id] !== undefined && g[s.id] !== null) { tot += g[s.id] === ABS ? 0 : g[s.id]; n++; } });
     const complete = n === ex.subjects.length && n > 0;
     return { st, g, tot: r2(tot), n, complete, avg: complete && sm ? r2(tot / sm * 20) : null, rank: null };
   });
@@ -136,16 +137,18 @@ function drawCard(cls, ex, row, total) {
   txt(x, 'القسم ' + (cls.section || ''), X(103.5), Y(84), { s: 17, w: 400, a: 'center', c: INK, m: 100 });
   txt(x, cls.level !== 'X' ? cls.level : '', X(103.5), Y(124), { s: 26, w: 400, a: 'center', c: INK });
   // الرقم المدرسي
-  box(xS, Y(182.1), xR - xS, Y(241.1) - Y(182.1), 2.6);
-  txt(x, 'الرقم المدرسي NNS', xR - 6, Y(193), { s: 13.5, w: 700, c: INK });
-  txt(x, row.st.nns || '', (xS + xR) / 2, Y(218), { s: 24, w: 700, a: 'center', c: INK, m: xR - xS - 14 });
+  if (DB.showNns !== false) {
+    box(xS, Y(182.1), xR - xS, Y(241.1) - Y(182.1), 2.6);
+    txt(x, 'الرقم المدرسي NNS', xR - 6, Y(193), { s: 13.5, w: 700, c: INK });
+    txt(x, row.st.nns || '', (xS + xR) / 2, Y(218), { s: 24, w: 700, a: 'center', c: INK, m: xR - xS - 14 });
+  }
   if (IMG.title) x.drawImage(IMG.title, X(140), Y(196), 137 * K, 40 * K); else txt(x, 'كشف الدرجات', X(208), Y(216), { s: 38, w: 800, a: 'center', c: INK });
   // الامتحان والعام والاسم
   txt(x, 'امتحان : ' + ex.name, X(431), Y(257), { s: 23, w: 800, c: INK, m: 300 });
   txt(x, 'العام الدراسي : ' + (cls.year || ''), X(196), Y(258), { s: 15, w: 700, c: INK, m: 200 });
   txt(x, 'الاسم : ' + row.st.name, X(431), Y(279), { s: 21, w: 800, c: INK, m: 360 });
   ln(X(142), Y(285.7), xR, Y(285.7), 1.2);
-  if (row.rank && row.rank <= 3) medalDraw(x, X(75), Y(270), 15, row.rank);
+  if (DB.showMedals !== false && row.rank && row.rank <= 3) medalDraw(x, X(75), Y(270), 15, row.rank);
   // رأس الجدول
   ln(xL, tTop, xR, tTop, 3.4); ln(xL, hdrB, xR, hdrB, 1.2);
   ln(xN, tTop, xN, hdrB, 1.2); ln(xS, tTop, xS, hdrB, 1.2);
@@ -158,7 +161,7 @@ function drawCard(cls, ex, row, total) {
     ln(xL, y + rh, xR, y + rh, 1.2);
     if (!s) continue;
     txt(x, s.n, xR - 4, y + rh / 2 + 2, { s: 16.5, w: 700, c: INK, m: xR - xS - 8 });
-    txt(x, v == null ? '' : num(v), (xS + xV) / 2, y + rh / 2 + 2, { s: 20, w: 800, a: 'center', c: INK });
+    txt(x, v == null ? '' : v === ABS ? 'غائب' : num(v), (xS + xV) / 2, y + rh / 2 + 2, { s: v === ABS ? 15 : 20, w: 800, a: 'center', c: INK, m: xS - xV - 6 });
     txt(x, num(s.max), (xV + xN) / 2, y + rh / 2 + 2, { s: 20, w: 800, a: 'center', c: INK });
   }
   ln(xN, hdrB, xN, totTop, 1.2); ln(xV, hdrB, xV, totTop, 3.2); ln(xS, hdrB, xS, totTop, 1.2);
@@ -229,6 +232,7 @@ function pageHome() {
       : '<div class="notice n-info">ابدأ بإنشاء فصلك الأول، ثم أضف أسماء التلاميذ.</div>'}
     <a class="btn block" href="#/new" style="margin-top:6px">＋ فصل جديد</a>
     ${FREE ? `<div class="notice n-ok" style="margin-top:14px">🎁 التطبيق مجاني حالياً بكل مزاياه حتى ${EXP}.</div>` : PRO ? `<div class="notice n-ok" style="margin-top:14px">✔ التطبيق مفعّل حتى ${EXP}${daysLeft() <= 30 ? ' (بقي ' + daysLeft() + ' يوماً)' : ''}</div>` : `<div class="notice n-warn" style="margin-top:14px">النسخة التجريبية: ${C.TRIAL.classes} فصل و${C.TRIAL.students} تلاميذ فقط. فعّل التطبيق لإزالة الحدود.</div>`}
+    <button class="b-line block" id="gd" style="margin-top:14px">❓ دليل الاستخدام (شرح خطوة بخطوة)</button>
     <h2>النسخ الاحتياطي</h2>
     <div class="card"><div class="small muted">بياناتك محفوظة على هذا الهاتف فقط (لا تُرفع إلى أي مكان). احفظ نسخة احتياطية بين حين وآخر، خاصة قبل تغيير الهاتف أو مسح بيانات المتصفح.</div>
       <div style="margin-top:6px">${bk === null ? '<span class="badge r">لم تحفظ نسخة بعد</span>' : bk > 14 ? `<span class="badge a">آخر نسخة منذ ${bk} يوماً</span>` : `<span class="badge g">آخر نسخة منذ ${bk} يوماً</span>`}</div>
@@ -241,6 +245,8 @@ function pageHome() {
       <label>المفتشية (المقاطعة)</label><input id="si" value="${esc(DB.insp || '')}" placeholder="مثال: كرمسين">
       <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="sp" style="width:auto" ${DB.showPct ? 'checked' : ''}> إظهار النسبة المئوية في الكشف</label>
       <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="sr" style="width:auto" ${DB.showRemark ? 'checked' : ''}> إظهار التقدير (ممتاز، جيد…) في الكشف</label>
+      <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="sm" style="width:auto" ${DB.showMedals !== false ? 'checked' : ''}> إظهار الميدالية للأوائل في الكشف</label>
+      <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="sq" style="width:auto" ${DB.showNns !== false ? 'checked' : ''}> إظهار مربع الرقم المدرسي في الكشف</label>
       <label>عدد الأوائل في لوحة الشرف</label><select id="sn">${[3, 5, 10].map(n => `<option ${DB.topN === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
     <button class="b-light block" id="inst" style="display:${installEv ? '' : 'none'};margin-top:8px">📲 تثبيت التطبيق على الهاتف</button>
     <p class="muted small" style="text-align:center;margin-top:18px">رقم جهازك: <span class="copy">${deviceId()}</span> · <a href="#/admin">المالك</a></p>`;
@@ -249,6 +255,9 @@ function pageHome() {
   $('#si').oninput = e => { DB.insp = e.target.value.trim(); save(); };
   $('#sp').onchange = e => { DB.showPct = e.target.checked; save(); };
   $('#sr').onchange = e => { DB.showRemark = e.target.checked; save(); };
+  $('#sm').onchange = e => { DB.showMedals = e.target.checked; save(); };
+  $('#sq').onchange = e => { DB.showNns = e.target.checked; save(); };
+  $('#gd').onclick = () => showTour();
   $('#sn').onchange = e => { DB.topN = +e.target.value; save(); };
   $('#inst').onclick = async () => { if (installEv) { installEv.prompt(); installEv = null; } };
   $('#bkx').onclick = exportBackup; $('#bki').onclick = () => $('#bkf').click();
@@ -309,14 +318,15 @@ function pageClass(cid, tab) {
     <div class="muted small" style="margin-bottom:8px">${esc(lvName(c))}${c.year ? ' · ' + esc(c.year) : ''}</div>
     ${c.students.length ? c.students.map((s, i) => `<div class="row"><span class="muted" style="min-width:26px">${i + 1}</span><span class="grow"><b>${esc(s.name)}</b>${s.nns ? `<br><small class="muted">NNS: ${esc(s.nns)}</small>` : ''}</span><button class="b-light sm" data-rn="${s.id}">✏️</button><button class="b-red sm" data-dl="${s.id}">🗑️</button></div>`).join('')
       : '<div class="notice n-info">أضف أسماء التلاميذ: اسماً اسماً، أو الصق قائمة كاملة (اسم في كل سطر).</div>'}
-    <div class="card" style="margin-top:10px"><label style="margin-top:0">إضافة تلاميذ (اسم في كل سطر)</label><textarea id="nm" placeholder="محمد ولد أحمد&#10;فاطمة بنت سالم&#10;…"></textarea>
+    <div class="card" style="margin-top:10px"><label style="margin-top:0">إضافة تلاميذ (اسم في كل سطر)</label><textarea id="nm" placeholder="محمد ولد أحمد&#10;فاطمة بنت سالم | 1234567&#10;…"></textarea>
+      <div class="small muted" style="margin-top:6px">الرقم المدرسي اختياري: اكتبه بعد الاسم وبينهما العلامة |</div>
       <button class="block" id="add" style="margin-top:8px">＋ إضافة</button></div>
     <button class="b-red block" id="dc" style="margin-top:16px">🗑️ حذف هذا الفصل</button>`;
   $('#add').onclick = () => {
-    const names = $('#nm').value.split('\n').map(s => s.replace(/^\s*\d+\s*[-.)]\s*/, '').trim()).filter(Boolean);
+    const names = $('#nm').value.split('\n').map(s => s.replace(/^\s*\d+\s*[-.)]\s*/, '').trim()).filter(Boolean).map(l => { const [a, b] = l.split('|'); return { n: a.trim(), k: (b || '').trim() }; }).filter(o => o.n);
     if (!names.length) return toast('اكتب اسماً واحداً على الأقل');
     let added = 0;
-    for (const n of names) { if (!limitCheck('student', c)) break; c.students.push({ id: uid(), name: n }); added++; }
+    for (const o of names) { if (!limitCheck('student', c)) break; const st = { id: uid(), name: o.n }; if (o.k) st.nns = o.k; c.students.push(st); added++; }
     save(); if (added) { toast(`أُضيف ${added} ✔`); route(); }
   };
   $$('[data-rn]').forEach(b => b.onclick = () => { const s = c.students.find(x => x.id === b.dataset.rn), n = prompt('الاسم', s.name); if (n && n.trim()) { s.name = n.trim(); const k = prompt('الرقم المدرسي NNS (اختياري)', s.nns || ''); if (k !== null) s.nns = k.trim(); save(); route(); } });
@@ -357,26 +367,37 @@ function pageSubjects(cid, eid) {
   draw();
 }
 
+const showV = v => v === ABS ? 'غائب' : v != null ? num(v) : '';
+const parseG = v => /^\s*غ(ائب|ايب)?\s*$/.test(v) ? ABS : parseNum(v);
+function bindGradeInput(inp, g, s, after) {
+  inp.oninput = () => {
+    const v = parseG(inp.value);
+    if (v === null) { delete g[s.id]; inp.classList.remove('bad'); }
+    else if (v !== ABS && (isNaN(v) || v > s.max)) { inp.classList.add('bad'); return; }
+    else { g[s.id] = v; inp.classList.remove('bad'); }
+    inp.parentNode.querySelector('.ab').classList.toggle('on', g[s.id] === ABS); save(); after && after();
+  };
+  const ab = inp.parentNode.querySelector('.ab');
+  ab.onclick = () => {
+    if (g[s.id] === ABS) { delete g[s.id]; inp.value = ''; } else { g[s.id] = ABS; inp.value = 'غائب'; inp.classList.remove('bad'); }
+    ab.classList.toggle('on', g[s.id] === ABS); save(); after && after();
+  };
+  inp.onfocus = () => inp.select();
+}
 function pageGrades(cid, eid, sid) {
   const c = getC(cid), e = getE(c, eid), si = e && e.subjects.findIndex(s => s.id === sid); if (!e || si < 0) return go('#/');
   const s = e.subjects[si], prev = e.subjects[si - 1], next = e.subjects[si + 1];
   app.innerHTML = `${crumbs(['الرئيسية', '#/'], [c.name, '#/c/' + cid + '/exams'], [e.name, '#/e/' + cid + '/' + eid], [s.n])}
     <h1>${esc(s.n)} <span class="muted" style="font-size:16px;font-weight:400">من ${num(s.max)}</span></h1>
-    <div class="card"><b id="cnt"></b> <span class="muted small">— اكتب النقطة ثم «التالي» في لوحة المفاتيح</span></div>
-    ${c.students.map((st, i) => `<div class="row"><span class="muted" style="min-width:26px">${i + 1}</span><span class="grow"><b>${esc(st.name)}</b></span><input class="gi" data-s="${st.id}" inputmode="decimal" enterkeyhint="${i === c.students.length - 1 ? 'done' : 'next'}" value="${(e.grades[st.id] || {})[s.id] != null ? num(e.grades[st.id][s.id]) : ''}" placeholder="—"></div>`).join('')}
+    <div class="card"><b id="cnt"></b> <span class="muted small">— اكتب النقطة ثم «التالي». للتلميذ الغائب اضغط «غائب».</span></div>
+    ${c.students.map((st, i) => { const v = (e.grades[st.id] || {})[s.id]; return `<div class="row"><span class="muted" style="min-width:26px">${i + 1}</span><span class="grow"><b>${esc(st.name)}</b></span><input class="gi" data-s="${st.id}" inputmode="decimal" enterkeyhint="${i === c.students.length - 1 ? 'done' : 'next'}" value="${showV(v)}" placeholder="—"><button type="button" class="ab ${v === ABS ? 'on' : ''}">غائب</button></div>`; }).join('')}
     <div class="sticky"><div style="display:flex;gap:8px"><a class="btn b-light block" style="flex:1;${prev ? '' : 'visibility:hidden'}" href="#/g/${cid}/${eid}/${prev ? prev.id : ''}">→ ${esc(prev ? prev.n : '')}</a>${next ? `<a class="btn block" style="flex:1" href="#/g/${cid}/${eid}/${next.id}">${esc(next.n)} ←</a>` : `<a class="btn block" style="flex:1" href="#/r/${cid}/${eid}">🏆 النتائج</a>`}</div></div>`;
   const inputs = $$('.gi'), cnt = () => { $('#cnt').textContent = c.students.filter(st => (e.grades[st.id] || {})[s.id] != null).length + ' من ' + c.students.length + ' أُدخلت'; };
   cnt();
   inputs.forEach((inp, i) => {
-    inp.oninput = () => {
-      const v = parseNum(inp.value), g = e.grades[inp.dataset.s] = e.grades[inp.dataset.s] || {};
-      if (v === null) { delete g[s.id]; inp.classList.remove('bad'); }
-      else if (isNaN(v) || v > s.max) { inp.classList.add('bad'); return; }
-      else { g[s.id] = v; inp.classList.remove('bad'); }
-      save(); cnt();
-    };
+    const g = e.grades[inp.dataset.s] = e.grades[inp.dataset.s] || {};
+    bindGradeInput(inp, g, s, cnt);
     inp.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); (inputs[i + 1] || inp).focus(); if (!inputs[i + 1]) inp.blur(); } };
-    inp.onfocus = () => inp.select();
   });
   inputs[0]?.focus();
 }
@@ -386,14 +407,12 @@ function pageStudentGrades(cid, eid, idx) {
   const st = c.students[i], g = e.grades[st.id] = e.grades[st.id] || {};
   app.innerHTML = `${crumbs(['الرئيسية', '#/'], [c.name, '#/c/' + cid + '/exams'], [e.name, '#/e/' + cid + '/' + eid], [st.name])}
     <h1>${esc(st.name)} <span class="muted" style="font-size:16px;font-weight:400">${i + 1} / ${c.students.length}</span></h1>
-    ${e.subjects.map(s => `<div class="row"><span class="grow"><b>${esc(s.n)}</b> <span class="muted small">من ${num(s.max)}</span></span><input class="gi" data-s="${s.id}" inputmode="decimal" enterkeyhint="next" value="${g[s.id] != null ? num(g[s.id]) : ''}" placeholder="—"></div>`).join('')}
+    ${e.subjects.map(s => `<div class="row"><span class="grow"><b>${esc(s.n)}</b> <span class="muted small">من ${num(s.max)}</span></span><input class="gi" data-s="${s.id}" inputmode="decimal" enterkeyhint="next" value="${showV(g[s.id])}" placeholder="—"><button type="button" class="ab ${g[s.id] === ABS ? 'on' : ''}">غائب</button></div>`).join('')}
     <div class="sticky"><div style="display:flex;gap:8px"><a class="btn b-light block" style="flex:1;${i ? '' : 'visibility:hidden'}" href="#/gs/${cid}/${eid}/${i - 1}">→ السابق</a>${c.students[i + 1] ? `<a class="btn block" style="flex:1" href="#/gs/${cid}/${eid}/${i + 1}">التالي ←</a>` : `<a class="btn block" style="flex:1" href="#/r/${cid}/${eid}">🏆 النتائج</a>`}</div></div>`;
   const inputs = $$('.gi');
   inputs.forEach((inp, k) => {
-    const s = e.subjects.find(x => x.id === inp.dataset.s);
-    inp.oninput = () => { const v = parseNum(inp.value); if (v === null) { delete g[s.id]; inp.classList.remove('bad'); } else if (isNaN(v) || v > s.max) { inp.classList.add('bad'); return; } else { g[s.id] = v; inp.classList.remove('bad'); } save(); };
+    bindGradeInput(inp, g, e.subjects.find(x => x.id === inp.dataset.s));
     inp.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); if (inputs[k + 1]) inputs[k + 1].focus(); else inp.blur(); } };
-    inp.onfocus = () => inp.select();
   });
   inputs[0]?.focus();
 }
@@ -407,15 +426,17 @@ function pageResults(cid, eid) {
       : '<div class="notice n-info">لم تكتمل نقاط أي تلميذ بعد. الترتيب يشمل من أُدخلت كل مواده.</div>'}
     ${t.incomplete.length ? `<h2>لم تكتمل نقاطهم (${t.incomplete.length})</h2>${t.incomplete.map(r => `<a class="row" href="#/card/${cid}/${eid}/${r.st.id}" style="opacity:.8"><span class="medal mn">—</span><span class="grow">${esc(r.st.name)}</span><span class="badge a">${r.n}/${e.subjects.length}</span></a>`).join('')}` : ''}
     ${t.done ? `<div class="card" style="margin-top:14px"><b>مشاركة وطباعة</b>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="b-gold" id="hn" style="flex:1 1 100%">🥇 لوحة الشرف (صورة للمشاركة)</button><button class="b-light" id="pr" style="flex:1">🖨️ طباعة الكل</button><button class="b-light" id="cp" style="flex:1">📋 نسخ النتائج</button><button class="b-light" id="cv" style="flex:1">📊 ملف Excel</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="b-gold" id="hn" style="flex:1 1 100%">🥇 لوحة الشرف (صورة للمشاركة)</button><button class="b-light" id="pd" style="flex:1">⬇️ تنزيل PDF</button><button class="b-light" id="pr" style="flex:1">🖨️ طباعة الكل</button><button class="b-light" id="cp" style="flex:1">📋 نسخ النتائج</button><button class="b-light" id="cv" style="flex:1">📊 ملف Excel</button></div>
       <div class="small muted" style="margin-top:8px">لإرسال كل كشف لولي أمره: افتح التلميذ من القائمة واضغط «مشاركة».</div></div>` : ''}`;
   if (!t.done) return;
   $('#hn').onclick = () => shareCanvas(drawHonor(c, e, t), 'لوحة-الشرف', `🏆 لوحة الشرف — ${e.name}`);
   $('#pr').onclick = () => {
     const box = $('#print'); box.innerHTML = '';
-    t.rows.filter(r => r.n).sort((a, b) => (a.rank || 999) - (b.rank || 999)).forEach(r => { const im = new Image(); im.src = drawCard(c, e, r, t).toDataURL('image/png'); box.appendChild(im); });
-    setTimeout(() => window.print(), 400);
+    const cs = allCards(c, e, t);
+    for (let i = 0; i < cs.length; i += 4) { const pg = document.createElement('div'); pg.className = 'pg'; cs.slice(i, i + 4).forEach(cv => { const im = new Image(); im.src = cv.toDataURL('image/jpeg', 0.92); pg.appendChild(im); }); box.appendChild(pg); }
+    setTimeout(() => window.print(), 500);
   };
+  $('#pd').onclick = () => { toast('جارٍ إنشاء الملف…'); setTimeout(() => { try { savePdf(allCards(c, e, t), 'كشوف-' + (e.name || 'النتائج') + '.pdf'); toast('تم تنزيل PDF ✔'); } catch (er) { console.error(er); toast('تعذّر إنشاء PDF'); } }, 60); };
   $('#cp').onclick = () => copyText(`📊 نتائج «${e.name}» — ${c.name}\n` + t.ranked.map(r => `${r.rank <= 3 ? ['', '🥇', '🥈', '🥉'][r.rank] : r.rank + '.'} ${r.st.name}: ${num(r.avg)}/20`).join('\n') + `\n\nمعدل القسم: ${num(t.classAvg)}`);
   $('#cv').onclick = () => {
     if (!PRO) { toast('تصدير Excel في النسخة المفعّلة'); return go('#/buy'); }
@@ -433,12 +454,72 @@ function pageCard(cid, eid, stid) {
   app.innerHTML = `${crumbs(['الرئيسية', '#/'], [c.name, '#/c/' + cid + '/exams'], [e.name, '#/r/' + cid + '/' + eid], [row.st.name])}
     <img id="im" style="width:100%;border-radius:12px;border:1px solid var(--line);background:#fff" alt="كشف ${esc(row.st.name)}">
     ${row.complete ? '' : '<div class="notice n-warn">نقاط هذا التلميذ غير مكتملة، فلا رتبة ولا معدل له بعد.</div>'}
-    <div class="sticky"><div style="display:flex;gap:8px;margin-bottom:8px"><button id="sh" style="flex:2">📲 مشاركة لولي الأمر</button><button class="b-light" id="dw" style="flex:1">⬇️ حفظ</button></div>
+    <div class="sticky"><div style="display:flex;gap:8px;margin-bottom:8px"><button id="sh" style="flex:2">📲 مشاركة لولي الأمر</button><button class="b-light" id="dw" style="flex:1">⬇️ صورة</button><button class="b-light" id="pf" style="flex:1">📄 PDF</button></div>
       <div style="display:flex;gap:8px"><a class="btn b-line block" style="flex:1;${k > 0 ? '' : 'visibility:hidden'}" href="#/card/${cid}/${eid}/${k > 0 ? list[k - 1].st.id : ''}">→ السابق</a><a class="btn b-line block" style="flex:1;${k < list.length - 1 ? '' : 'visibility:hidden'}" href="#/card/${cid}/${eid}/${k < list.length - 1 ? list[k + 1].st.id : ''}">التالي ←</a></div></div>`;
   $('#im').src = canvas.toDataURL('image/png');
   const nm = 'كشف-' + row.st.name.replace(/\s+/g, '-');
   $('#sh').onclick = () => shareCanvas(canvas, nm, `كشف درجات ${row.st.name} — ${e.name}`);
+  $('#pf').onclick = () => { try { savePdf([canvas], nm + '.pdf'); toast('تم تنزيل PDF ✔'); } catch (er) { console.error(er); toast('تعذّر إنشاء PDF'); } };
   $('#dw').onclick = () => canvas.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nm + '.png'; document.body.appendChild(a); a.click(); a.remove(); toast('تم الحفظ ✔'); });
+}
+
+/* ---------- PDF: كل الكشوف (٤ في الصفحة: اثنان فوق واثنان تحت) ---------- */
+const allCards = (c, e, t) => t.rows.filter(r => r.n).sort((a, b) => (a.rank || 999) - (b.rank || 999)).map(r => drawCard(c, e, r, t));
+function buildPdf(canvases) {
+  const PW = 595.28, PH = 841.89, M = 22, GAP = 10, enc = new TextEncoder(), parts = [], offs = [];
+  let len = 0; const push = u => { parts.push(u); len += u.length; }, pushS = t => push(enc.encode(t));
+  const imgs = canvases.map(cv => { const b = atob(cv.toDataURL('image/jpeg', 0.93).split(',')[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return { w: cv.width, h: cv.height, u }; });
+  const n = imgs.length, per = n === 1 ? 1 : 4, nPages = Math.ceil(n / per);
+  const imgId = i => 3 + i, contId = p => 3 + n + p * 2, pageId = p => 4 + n + p * 2, total = 3 + n + nPages * 2;
+  push(new Uint8Array([37, 80, 68, 70, 45, 49, 46, 52, 10, 37, 226, 227, 207, 211, 10]));
+  const start = id => { offs[id] = len; pushS(id + ' 0 obj\n'); }, end = () => pushS('\nendobj\n');
+  start(1); pushS('<< /Type /Catalog /Pages 2 0 R >>'); end();
+  start(2); pushS('<< /Type /Pages /Count ' + nPages + ' /Kids [' + Array.from({ length: nPages }, (_, p) => pageId(p) + ' 0 R').join(' ') + '] >>'); end();
+  imgs.forEach((im, i) => { start(imgId(i)); pushS(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.u.length} >>\nstream\n`); push(im.u); pushS('\nendstream'); end(); });
+  for (let p = 0; p < nPages; p++) {
+    const items = imgs.slice(p * per, p * per + per); let cs = '', xo = '';
+    items.forEach((im, k) => {
+      let cw, ch, x0, top;
+      if (per === 1) { cw = PW - 2 * M; ch = PH - 2 * M; x0 = M; top = M; }
+      else { cw = (PW - 2 * M - GAP) / 2; ch = (PH - 2 * M - GAP) / 2; x0 = M + (1 - (k % 2)) * (cw + GAP); top = M + Math.floor(k / 2) * (ch + GAP); }
+      const sc = Math.min(cw / im.w, ch / im.h), dw = im.w * sc, dh = im.h * sc, x = x0 + (cw - dw) / 2, y = PH - top - ch + (ch - dh) / 2;
+      cs += `q ${dw.toFixed(2)} 0 0 ${dh.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /Im${k} Do Q\n`; xo += `/Im${k} ${imgId(p * per + k)} 0 R `;
+    });
+    start(contId(p)); pushS(`<< /Length ${cs.length} >>\nstream\n${cs}endstream`); end();
+    start(pageId(p)); pushS(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /XObject << ${xo}>> >> /Contents ${contId(p)} 0 R >>`); end();
+  }
+  const xr = len; pushS(`xref\n0 ${total}\n0000000000 65535 f \n`);
+  for (let id = 1; id < total; id++) pushS(String(offs[id]).padStart(10, '0') + ' 00000 n \n');
+  pushS(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`);
+  return new Blob(parts, { type: 'application/pdf' });
+}
+function savePdf(canvases, name) {
+  const b = buildPdf(canvases), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+}
+
+/* ---------- دليل الاستخدام (يظهر أول مرة، ويمكن فتحه من الرئيسية) ---------- */
+function showTour() {
+  const inApp = window.matchMedia && matchMedia('(display-mode: standalone)').matches;
+  const S = [
+    ['👋', 'أهلاً بك في «نتائجي»', 'تُدخل درجات تلاميذك فيحسب التطبيق المجموع والمعدل والرتبة، ويصنع لك كشفاً رسمياً لكل تلميذ.' + (inApp ? '' : '<div class="tnote">📲 <b>ثبّته على هاتفك:</b> من قائمة المتصفح ⋮ اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»، فيعمل كأي تطبيق.<br><button type="button" id="tinst" style="display:' + (installEv ? 'block' : 'none') + ';margin-top:8px">📲 تثبيت الآن</button></div>')],
+    ['🏫', '١) أنشئ فصلاً', 'اضغط «＋ فصل جديد» واختر المستوى (من الأولى إلى السادسة). تأتي المواد وسقف كل مادة جاهزة، وتستطيع تعديلها.'],
+    ['👥', '٢) أضف التلاميذ', 'اكتب الأسماء اسماً في كل سطر، أو الصق قائمة كاملة.<br>الرقم المدرسي اختياري: اكتبه بعد الاسم وبينهما العلامة <b>|</b>'],
+    ['✍️', '٣) أدخل الدرجات', 'أنشئ امتحاناً ثم اختر مادة واكتب نقطة كل تلميذ. اضغط «غائب» للتلميذ الغائب (تُحسب له صفراً). يمنعك التطبيق من تجاوز سقف المادة.'],
+    ['🏆', '٤) النتائج والكشوف', 'يظهر الترتيب والمعدل تلقائياً. لكل تلميذ كشف تحفظه صورة أو PDF أو ترسله لولي أمره. ولوحة شرف للأوائل، وطباعة ٤ كشوف في الصفحة.<br>الميداليات والنسبة المئوية والرقم المدرسي كلها اختيارية من «بياناتي» في الصفحة الرئيسية.'],
+    ['💾', '٥) احفظ نسخة احتياطية', 'بياناتك على هاتفك وحدك. اضغط «حفظ نسخة» في الصفحة الرئيسية من حين لآخر، خاصة قبل تغيير الهاتف.<br>النسخة التجريبية: فصل واحد و٥ تلاميذ. وللفتح الكامل اضغط «نسخة تجريبية» أعلى الشاشة.']
+  ];
+  let i = 0; const ov = document.createElement('div'); ov.id = 'tour'; document.body.appendChild(ov);
+  const done = () => { DB.tour = true; save(); ov.remove(); };
+  const draw = () => {
+    const [ic, t, d] = S[i];
+    ov.innerHTML = `<div class="tbox"><div class="tic">${ic}</div><h2>${t}</h2><div class="tdesc">${d}</div>
+      <div class="tdots">${S.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
+      <div style="display:flex;gap:8px"><button type="button" class="b-light" id="tp" style="flex:1;${i ? '' : 'visibility:hidden'}">→ السابق</button><button type="button" id="tn" style="flex:2">${i === S.length - 1 ? 'ابدأ الآن ✔' : 'التالي ←'}</button></div>
+      <button type="button" class="b-line" id="tx" style="margin-top:8px;width:100%;${i === S.length - 1 ? 'display:none' : ''}">تخطّي</button></div>`;
+    $('#tp').onclick = () => { i--; draw(); }; $('#tn').onclick = () => { if (i === S.length - 1) done(); else { i++; draw(); } }; $('#tx').onclick = done;
+    const ti = $('#tinst'); if (ti) ti.onclick = async () => { if (installEv) { installEv.prompt(); installEv = null; ti.style.display = 'none'; } };
+  };
+  draw();
 }
 
 /* ---------- المتجر والتفعيل ---------- */
@@ -697,6 +778,7 @@ window.NAT = { signToken, verifyToken, calc, deviceId, DB: () => DB };
 (async () => {
   try { applyCfg(JSON.parse(localStorage.getItem('nataiji_cfg') || 'null')); } catch (e) {}
   await loadAssets(); await refreshLicense(); route();
+  if (!DB.tour && !/activate|admin|issue/.test(location.hash)) showTour();
   claimLicense(true).then(ok => { if (ok && /^#?\/?(buy)?$/.test(location.hash)) route(); });
   loadRemote().then(async ch => { if (ch) { await refreshLicense(); if (/^#?\/?(buy)?$/.test(location.hash)) route(); } }).catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
