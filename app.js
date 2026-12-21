@@ -117,6 +117,7 @@ function watermark() {}
 const IMG = {};
 function loadAssets() { return Promise.all(Object.entries(window.ASSETS || {}).map(([k, src]) => new Promise(res => { const i = new Image(); i.onload = () => { IMG[k] = i; res(); }; i.onerror = res; i.src = src; }))); }
 function drawCard(cls, ex, row, total) {
+  if (DB.cardStyle === 'bi') return drawCardBi(cls, ex, row, total);
   /* طبق الأصل من «كشف الدرجات» الرسمي: المقاسات منقولة من النموذج (البطاقة 400×678 مكبّرة 1.6) */
   const K = 1.6, X = v => (v - 38) * K, Y = v => (v - 38) * K;
   const n = ex.subjects.length, rows = n + 1, rh = 226.2 / 10 * K;
@@ -190,6 +191,78 @@ function drawCard(cls, ex, row, total) {
   ln(xL, tTop, xL, footTop + footH, 3.2); ln(xR, tTop, xR, footTop + footH, 3.2);
   return c;
 }
+/* ---------- الشكلية الثنائية اللغة (عربي/فرنسي) — نتيجتان في الصفحة ---------- */
+const FR_SUB = { 'التربية الإسلامية': 'Education Islamique', 'التربية الاسلامية': 'Education Islamique', 'اللغة العربية': 'Langue arabe', 'الرياضيات': 'Mathématiques', 'التربية المدنية': 'Education Civique', 'التربية الفنية': 'Education Technique', 'التربية التقنية': 'Education Technique', 'Français': 'Français', 'اللغة الفرنسية': 'Français', 'الفرنسية': 'Français', 'التاريخ والجغرافيا': 'Histoire Géographie', 'العلوم': 'Sciences Naturelles', 'العلوم الطبيعية': 'Sciences Naturelles', 'الرياضة': 'Education Sportive', 'الرياضة البدنية': 'Education Sportive', 'التربية البدنية': 'Education Sportive' };
+function drawCardBi(cls, ex, row, total) {
+  const W = 1000, n = ex.subjects.length, rh = 32, T0 = 218, hh = 34, bodyTop = T0 + hh, totTop = bodyTop + n * rh, obsTop = totTop + 3 * rh, obsH = 44, sigTop = obsTop + obsH, sigH = 72, H = sigTop + sigH + 14;
+  const [c, x] = mkCanvas(W, H), INK = '#000';
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+  const L = 14, R = 986, M = 500, cA = 756, cF = 244, tA = 630, tF = 370; // أعمدة: R..cA مواد عربية | cA..M درجات | M..cF درجات فرنسية | cF..L مواد فرنسية
+  const ln = (x1, y1, x2, y2, w = 1.2) => { x.strokeStyle = INK; x.lineWidth = w; x.beginPath(); x.moveTo(x1, y1); x.lineTo(x2, y2); x.stroke(); };
+  const fr = (s, px, py, o = {}) => { x.direction = 'ltr'; txt(x, s, px, py, { c: INK, ...o }); x.direction = 'rtl'; };
+  box0(x, 2, 2, W - 4, H - 4, 3.2); box0(x, 7, 7, W - 14, H - 14, 1);
+  // الترويسة
+  ['الجمهورية الاسلامية الموريتانية', 'شرف - إخاء - عدل', 'وزارة التربية وإصلاح النظام التعليمي', 'الإدارة الجهوية للتربية في: ' + (DB.wilaya || ''), 'مفتشية مقاطعة: ' + (DB.insp || ''), 'مدرسة: ' + (DB.school || '')]
+    .forEach((t, i) => txt(x, t, R - 2, 30 + i * 23, { s: 16, w: 700, c: INK, m: 300 }));
+  ['République Islamique de Mauritanie', 'Honneur Fraternité Justice', "Ministère de l'éducation et de RSE", 'DREN de: ' + (DB.wilaya || ''), 'IDEN de: ' + (DB.insp || ''), 'Ecole: ' + (DB.school || '')]
+    .forEach((t, i) => fr(t, L + 4, 30 + i * 23, { s: 16, w: 700, a: 'left', m: 300 }));
+  if (IMG.emblem) x.drawImage(IMG.emblem, M - 48, 16, 96, 85);
+  const nm = ex.name || '', tri = /(الثالث|3)/.test(nm) ? 3 : /(الثاني|2)/.test(nm) ? 2 : /(الأول|الاول|1)/.test(nm) ? 1 : 0;
+  const frTri = tri === 1 ? '1er trimestre' : tri === 2 ? '2è trimestre' : tri === 3 ? '3è trimestre' : nm;
+  fr(frTri, M - 108, 118, { s: 17, w: 800, a: 'center', m: 150 }); txt(x, nm, M + 108, 118, { s: 18, w: 800, a: 'center', c: INK, m: 150 }); txt(x, cls.year ? 'العام الدراسي \u2066' + cls.year + '\u2069' : '', M, 142, { s: 15, w: 700, a: 'center', c: INK, m: 220 });
+  fr('Relevés de la classe ' + (cls.level !== 'X' ? cls.level : ''), M - 108, 166, { s: 15, w: 700, a: 'center', m: 190 });
+  txt(x, 'كشوف القسم ' + (PRESETS[cls.level] && cls.level !== 'X' ? PRESETS[cls.level][0].replace('السنة ', '') : '') + (cls.section ? ' - ' + cls.section : ''), M + 108, 166, { s: 15, w: 700, a: 'center', c: INK, m: 190 });
+  // الرقم والاسم
+  box0(x, L, 180, 232, 34, 1.8); box0(x, L + 240, 180, R - L - 240, 34, 1.8);
+  fr('RIM:', L + 8, 197, { s: 15, w: 700, a: 'left' }); txt(x, 'الرقم', L + 226, 197, { s: 15, w: 700, c: INK });
+  if (DB.showNns !== false) txt(x, row.st.nns || '', L + 118, 198, { s: 19, w: 800, a: 'center', c: INK, m: 120 });
+  fr('Nom :', L + 250, 197, { s: 17, w: 700, a: 'left' }); txt(x, 'الاسم :', R - 8, 197, { s: 17, w: 700, c: INK });
+  txt(x, row.st.name, (L + 300 + R - 90) / 2, 198, { s: 21, w: 800, a: 'center', c: INK, m: 520 });
+  if (DB.showMedals !== false && row.rank && row.rank <= 3) medalDraw(x, L + 340, 194, 10, row.rank);
+  // رأس الجدول
+  ln(L, T0, R, T0, 3); ln(L, T0 + hh, R, T0 + hh, 1.4);
+  txt(x, 'المواد', (R + cA) / 2, T0 + hh / 2 + 2, { s: 17, w: 800, a: 'center', c: INK }); txt(x, 'الدرجات', (cA + M) / 2, T0 + hh / 2 + 2, { s: 17, w: 800, a: 'center', c: INK });
+  fr('Les Notes', (M + cF) / 2, T0 + hh / 2 + 2, { s: 17, w: 800, a: 'center' }); fr('Les Matières', (cF + L) / 2, T0 + hh / 2 + 2, { s: 17, w: 800, a: 'center' });
+  // الصفوف
+  const cell = (s, v, y) => {
+    const my = y + rh / 2 + 2, sv = v == null ? '' : v === ABS ? 'غائب' : num(v), sz = v === ABS ? 14 : 19;
+    txt(x, s.n, R - 6, my, { s: 16, w: 700, c: INK, m: R - cA - 10 });
+    fr(FR_SUB[s.n] || s.n, (cF + L) / 2, my, { s: 16, w: 700, a: 'center', m: cF - L - 10 });
+    txt(x, num(s.max), 532, my, { s: 18, w: 700, a: 'center', c: INK }); txt(x, '\\', 580, my, { s: 18, w: 400, a: 'center', c: INK }); txt(x, sv, 668, my, { s: sz, w: 800, a: 'center', c: INK, m: 120 });
+    txt(x, sv, 332, my, { s: sz, w: 800, a: 'center', c: INK, m: 120 }); txt(x, '/', 428, my, { s: 18, w: 400, a: 'center', c: INK }); txt(x, num(s.max), 466, my, { s: 18, w: 700, a: 'center', c: INK });
+  };
+  ex.subjects.forEach((s, i) => { const y = bodyTop + i * rh; cell(s, row.g[s.id], y); ln(L, y + rh, R, y + rh, 1.2); });
+  // المجموع والمعدل والرتبة (+ معدلات الفصول)
+  const done = row.avg != null, avgS = done ? num(row.avg) : '';
+  const T = [['المجموع', 'Total:', row.n ? num(row.tot) : '', num(total.sm)], ['المعدل العام', 'Moyen Général', avgS, '20'], ['الرتبة', 'Rang', row.rank ? String(row.rank) : '', row.rank ? 'من ' + total.done : '']];
+  T.forEach(([ar, f, v, mx], i) => {
+    const y = totTop + i * rh, my = y + rh / 2 + 2;
+    txt(x, ar, R - 6, my, { s: 16, w: 800, c: INK }); fr(f, M + 8, my, { s: 15, w: 700, a: 'left' });
+    if (i === 1) { x.fillStyle = '#d9d9d9'; x.fillRect(tA + 1, y + 1, cA - tA - 2, rh - 2); }
+    txt(x, v, 722, my, { s: 19, w: 800, a: 'center', c: INK, m: 70 }); txt(x, '\\', 676, my, { s: 18, w: 400, a: 'center', c: INK }); txt(x, mx, 650, my, { s: i === 2 ? 12 : 18, w: 700, a: 'center', c: INK, m: 40 });
+    const k = i + 1, lab = 'M.' + (k === 1 ? '1er' : k + 'è') + ' trimestre', val = (tri === k && done) ? avgS : '';
+    fr(lab, L + 8, my, { s: 15, w: 700, a: 'left' }); txt(x, 'معدل الفصل ' + k, M - 6, my, { s: 15, w: 700, c: INK });
+    txt(x, val, tF - 88, my, { s: 19, w: 800, a: 'center', c: INK, m: 60 }); txt(x, k === tri ? '/' : '', tF - 44, my, { s: 18, w: 400, a: 'center', c: INK }); txt(x, k === tri ? '20' : '', tF - 22, my, { s: 16, w: 700, a: 'center', c: INK }); 
+    ln(L, y + rh, R, y + rh, 1.2);
+  });
+  ln(L, totTop, R, totTop, 3); 
+  // الملاحظات
+  const ob = []; if (done) { if (DB.showPct) ob.push('النسبة: ' + num(row.avg * 5) + '%'); if (DB.showRemark) ob.push(remark(row.avg)); }
+  fr('Observations', L + 10, obsTop + obsH / 2 + 1, { s: 17, w: 800, a: 'left' }); txt(x, 'الملاحظات', R - 8, obsTop + obsH / 2 + 1, { s: 17, w: 800, c: INK });
+  if (ob.length) txt(x, ob.join('  ·  '), M, obsTop + obsH / 2 + 1, { s: 18, w: 800, a: 'center', c: INK, m: 480 });
+  ln(L, obsTop, R, obsTop, 3); ln(L, sigTop, R, sigTop, 1.4);
+  fr('Le directeur', L + 14, sigTop + 24, { s: 17, w: 800, a: 'left' }); txt(x, 'المدير', L + 220, sigTop + 24, { s: 17, w: 800, c: INK });
+  fr("L'enseignant", M + 14, sigTop + 24, { s: 17, w: 800, a: 'left' }); txt(x, 'المعلم(ة)', R - 8, sigTop + 24, { s: 17, w: 800, c: INK });
+  if (DB.teacher) txt(x, DB.teacher, R - 8, sigTop + 52, { s: 14, c: '#444', m: 220 });
+  // الخطوط العمودية
+  const yb = obsTop;
+  [cA, M, cF].forEach(px => ln(px, T0, px, yb, px === M ? 3 : 1.2));
+  ln(L, T0, L, sigTop + sigH, 3); ln(R, T0, R, sigTop + sigH, 3); ln(L, sigTop + sigH, R, sigTop + sigH, 3);
+  [tA, tF, tF - 126].forEach(px => ln(px, totTop, px, obsTop, 1.2));
+  ln(M, sigTop, M, sigTop + sigH, 1.2);
+  return c;
+}
+function box0(x, x1, y1, w, h, lw) { x.strokeStyle = '#000'; x.lineWidth = lw; x.strokeRect(x1, y1, w, h); }
 function drawHonor(cls, ex, total) {
   const W = 900, N = Math.min(DB.topN || 3, total.ranked.length), H = 330 + Math.max(N, 1) * 96 + 70;
   const [c, x] = mkCanvas(W, H);
@@ -247,6 +320,7 @@ function pageHome() {
       <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="sr" style="width:auto" ${DB.showRemark ? 'checked' : ''}> إظهار التقدير (ممتاز، جيد…) في الكشف</label>
       <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="sm" style="width:auto" ${DB.showMedals !== false ? 'checked' : ''}> إظهار الميدالية للأوائل في الكشف</label>
       <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="sq" style="width:auto" ${DB.showNns !== false ? 'checked' : ''}> إظهار مربع الرقم المدرسي في الكشف</label>
+      <label>شكل الكشف</label><select id="scs"><option value="ar" ${DB.cardStyle !== 'bi' ? 'selected' : ''}>الكشف العربي (٤ في الصفحة)</option><option value="bi" ${DB.cardStyle === 'bi' ? 'selected' : ''}>عربي / Français (٢ في الصفحة)</option></select>
       <label>عدد الأوائل في لوحة الشرف</label><select id="sn">${[3, 5, 10].map(n => `<option ${DB.topN === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
     <button class="b-light block" id="inst" style="display:${installEv ? '' : 'none'};margin-top:8px">📲 تثبيت التطبيق على الهاتف</button>
     <p class="muted small" style="text-align:center;margin-top:18px">رقم جهازك: <span class="copy">${deviceId()}</span> · <a href="#/admin">المالك</a></p>`;
@@ -258,6 +332,7 @@ function pageHome() {
   $('#sm').onchange = e => { DB.showMedals = e.target.checked; save(); };
   $('#sq').onchange = e => { DB.showNns = e.target.checked; save(); };
   $('#gd').onclick = () => showTour();
+  $('#scs').onchange = e => { DB.cardStyle = e.target.value; save(); toast('تم اختيار شكل الكشف ✔'); };
   $('#sn').onchange = e => { DB.topN = +e.target.value; save(); };
   $('#inst').onclick = async () => { if (installEv) { installEv.prompt(); installEv = null; } };
   $('#bkx').onclick = exportBackup; $('#bki').onclick = () => $('#bkf').click();
@@ -444,7 +519,8 @@ function pageResults(cid, eid) {
   $('#pr').onclick = () => {
     const box = $('#print'); box.innerHTML = '';
     const cs = allCards(c, e, t);
-    for (let i = 0; i < cs.length; i += 4) { const pg = document.createElement('div'); pg.className = 'pg'; cs.slice(i, i + 4).forEach(cv => { const im = new Image(); im.src = cv.toDataURL('image/jpeg', 0.92); pg.appendChild(im); }); box.appendChild(pg); }
+    const per = DB.cardStyle === 'bi' ? 2 : 4;
+    for (let i = 0; i < cs.length; i += per) { const pg = document.createElement('div'); pg.className = 'pg' + (per === 2 ? ' pg2' : ''); cs.slice(i, i + per).forEach(cv => { const im = new Image(); im.src = cv.toDataURL('image/jpeg', 0.92); pg.appendChild(im); }); box.appendChild(pg); }
     setTimeout(() => window.print(), 500);
   };
   $('#pd').onclick = () => { toast('جارٍ إنشاء الملف…'); setTimeout(() => { try { savePdf(allCards(c, e, t), 'كشوف-' + (e.name || 'النتائج') + '.pdf'); toast('تم تنزيل PDF ✔'); } catch (er) { console.error(er); toast('تعذّر إنشاء PDF'); } }, 60); };
@@ -480,7 +556,7 @@ function buildPdf(canvases) {
   const PW = 595.28, PH = 841.89, M = 22, GAP = 10, enc = new TextEncoder(), parts = [], offs = [];
   let len = 0; const push = u => { parts.push(u); len += u.length; }, pushS = t => push(enc.encode(t));
   const imgs = canvases.map(cv => { const b = atob(cv.toDataURL('image/jpeg', 0.93).split(',')[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return { w: cv.width, h: cv.height, u }; });
-  const n = imgs.length, per = n === 1 ? 1 : 4, nPages = Math.ceil(n / per);
+  const n = imgs.length, per = n === 1 ? 1 : (DB.cardStyle === 'bi' ? 2 : 4), nPages = Math.ceil(n / per);
   const imgId = i => 3 + i, contId = p => 3 + n + p * 2, pageId = p => 4 + n + p * 2, total = 3 + n + nPages * 2;
   push(new Uint8Array([37, 80, 68, 70, 45, 49, 46, 52, 10, 37, 226, 227, 207, 211, 10]));
   const start = id => { offs[id] = len; pushS(id + ' 0 obj\n'); }, end = () => pushS('\nendobj\n');
@@ -492,6 +568,7 @@ function buildPdf(canvases) {
     items.forEach((im, k) => {
       let cw, ch, x0, top;
       if (per === 1) { cw = PW - 2 * M; ch = PH - 2 * M; x0 = M; top = M; }
+      else if (per === 2) { cw = PW - 2 * M; ch = (PH - 2 * M - GAP) / 2; x0 = M; top = M + k * (ch + GAP); }
       else { cw = (PW - 2 * M - GAP) / 2; ch = (PH - 2 * M - GAP) / 2; x0 = M + (1 - (k % 2)) * (cw + GAP); top = M + Math.floor(k / 2) * (ch + GAP); }
       const sc = Math.min(cw / im.w, ch / im.h), dw = im.w * sc, dh = im.h * sc, x = x0 + (cw - dw) / 2, y = PH - top - ch + (ch - dh) / 2;
       cs += `q ${dw.toFixed(2)} 0 0 ${dh.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /Im${k} Do Q\n`; xo += `/Im${k} ${imgId(p * per + k)} 0 R `;
