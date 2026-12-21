@@ -113,6 +113,7 @@ function medalDraw(x, cx, cy, r, rank) {
   x.beginPath(); x.arc(cx, cy, r * .78, 0, 7); x.lineWidth = 1.5; x.stroke();
   txt(x, rank, cx, cy + 1, { s: r * 1.05, w: 800, c: rank <= 3 ? '#4a3200' : '#2d3a8c', a: 'center' });
 }
+const medalsOn = () => C.MEDALS === 'on' ? true : C.MEDALS === 'off' ? false : DB.showMedals !== false;
 function watermark() {}
 const IMG = {};
 function loadAssets() { return Promise.all(Object.entries(window.ASSETS || {}).map(([k, src]) => new Promise(res => { const i = new Image(); i.onload = () => { IMG[k] = i; res(); }; i.onerror = res; i.src = src; }))); }
@@ -149,7 +150,7 @@ function drawCard(cls, ex, row, total) {
   txt(x, 'العام الدراسي : ' + (cls.year || ''), X(196), Y(258), { s: 15, w: 700, c: INK, m: 200 });
   txt(x, 'الاسم : ' + row.st.name, X(431), Y(279), { s: 21, w: 800, c: INK, m: 360 });
   ln(X(142), Y(285.7), xR, Y(285.7), 1.2);
-  if (DB.showMedals !== false && row.rank && row.rank <= 3) medalDraw(x, X(75), Y(270), 15, row.rank);
+  if (medalsOn() && row.rank && row.rank <= 3) medalDraw(x, X(75), Y(270), 15, row.rank);
   // رأس الجدول
   ln(xL, tTop, xR, tTop, 3.4); ln(xL, hdrB, xR, hdrB, 1.2);
   ln(xN, tTop, xN, hdrB, 1.2); ln(xS, tTop, xS, hdrB, 1.2);
@@ -218,7 +219,7 @@ function drawCardBi(cls, ex, row, total) {
   if (DB.showNns !== false) txt(x, row.st.nns || '', L + 118, 198, { s: 19, w: 800, a: 'center', c: INK, m: 120 });
   fr('Nom :', L + 250, 197, { s: 17, w: 700, a: 'left' }); txt(x, 'الاسم :', R - 8, 197, { s: 17, w: 700, c: INK });
   txt(x, row.st.name, (L + 300 + R - 90) / 2, 198, { s: 21, w: 800, a: 'center', c: INK, m: 520 });
-  if (DB.showMedals !== false && row.rank && row.rank <= 3) medalDraw(x, L + 340, 194, 10, row.rank);
+  if (medalsOn() && row.rank && row.rank <= 3) medalDraw(x, L + 340, 194, 10, row.rank);
   // رأس الجدول
   ln(L, T0, R, T0, 3); ln(L, T0 + hh, R, T0 + hh, 1.4);
   txt(x, 'المواد', (R + cA) / 2, T0 + hh / 2 + 2, { s: 17, w: 800, a: 'center', c: INK }); txt(x, 'الدرجات', (cA + M) / 2, T0 + hh / 2 + 2, { s: 17, w: 800, a: 'center', c: INK });
@@ -318,7 +319,7 @@ function pageHome() {
       <label>المفتشية (المقاطعة)</label><input id="si" value="${esc(DB.insp || '')}" placeholder="مثال: كرمسين">
       <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="sp" style="width:auto" ${DB.showPct ? 'checked' : ''}> إظهار النسبة المئوية في الكشف</label>
       <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="sr" style="width:auto" ${DB.showRemark ? 'checked' : ''}> إظهار التقدير (ممتاز، جيد…) في الكشف</label>
-      <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="sm" style="width:auto" ${DB.showMedals !== false ? 'checked' : ''}> إظهار الميدالية للأوائل في الكشف</label>
+      ${C.MEDALS === 'on' || C.MEDALS === 'off' ? `<div class="small muted" style="margin-top:10px">🏅 الميداليات في الكشف: ${C.MEDALS === 'on' ? 'مفعّلة' : 'متوقفة'} (بإعداد من المالك)</div>` : `<label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="sm" style="width:auto" ${DB.showMedals !== false ? 'checked' : ''}> إظهار الميدالية للأوائل في الكشف</label>`}
       <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="sq" style="width:auto" ${DB.showNns !== false ? 'checked' : ''}> إظهار مربع الرقم المدرسي في الكشف</label>
       <label>شكل الكشف</label><select id="scs"><option value="ar" ${DB.cardStyle !== 'bi' ? 'selected' : ''}>الكشف العربي (٤ في الصفحة)</option><option value="bi" ${DB.cardStyle === 'bi' ? 'selected' : ''}>عربي / Français (٢ في الصفحة)</option></select>
       <label>عدد الأوائل في لوحة الشرف</label><select id="sn">${[3, 5, 10].map(n => `<option ${DB.topN === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
@@ -329,7 +330,7 @@ function pageHome() {
   $('#si').oninput = e => { DB.insp = e.target.value.trim(); save(); };
   $('#sp').onchange = e => { DB.showPct = e.target.checked; save(); };
   $('#sr').onchange = e => { DB.showRemark = e.target.checked; save(); };
-  $('#sm').onchange = e => { DB.showMedals = e.target.checked; save(); };
+  if ($('#sm')) $('#sm').onchange = e => { DB.showMedals = e.target.checked; save(); };
   $('#sq').onchange = e => { DB.showNns = e.target.checked; save(); };
   $('#gd').onclick = () => showTour();
   $('#scs').onchange = e => { DB.cardStyle = e.target.value; save(); toast('تم اختيار شكل الكشف ✔'); };
@@ -776,6 +777,8 @@ async function admSettings(cl) {
       <label style="margin-top:6px">نص السعر (كما يظهر في صفحة الشراء)</label><input id="pt" value="${esc(s.price_text || C.PRICE_TEXT)}">
       <div style="display:flex;gap:8px"><div style="flex:1"><label>فصول التجربة</label><input id="tc" type="number" inputmode="numeric" min="0" value="${s.trial_classes ?? C.TRIAL.classes}"></div><div style="flex:1"><label>تلاميذ التجربة</label><input id="ts" type="number" inputmode="numeric" min="0" value="${s.trial_students ?? C.TRIAL.students}"></div></div>
       <label>آخر يوم صلاحية يُقترح عند التفعيل</label><input type="date" id="de" value="${esc(s.default_expiry || C.DEFAULT_EXPIRY)}"></div>
+    <div class="card"><b>🏅 الميداليات في الكشف</b>
+      <label style="margin-top:6px">من يتحكم في ظهورها؟</label><select id="md"><option value="teacher" ${(s.medals_mode || 'teacher') === 'teacher' ? 'selected' : ''}>المعلم يختار (افتراضي)</option><option value="on" ${s.medals_mode === 'on' ? 'selected' : ''}>تظهر لكل المعلمين</option><option value="off" ${s.medals_mode === 'off' ? 'selected' : ''}>تُخفى عن كل المعلمين</option></select></div>
     <div class="card"><b>📲 الدفع</b>
       <label>طرق الدفع (سطر لكل طريقة: الاسم | الرقم)</label><textarea id="py" style="min-height:90px">${esc(pay)}</textarea></div>
     <button class="block" id="sv">💾 حفظ الإعدادات</button><button class="b-line block" id="lo" style="margin-top:8px">خروج</button>`;
@@ -787,10 +790,10 @@ async function admSettings(cl) {
   $('#sv').onclick = async () => {
     const payArr = $('#py').value.split('\n').map(l => l.split('|').map(x => x.trim())).filter(p => p[0] && p[1]).map(p => ({ name: p[0], number: p[1] }));
     const row = { id: 1, free_until: $('#fu').value || null, price_text: $('#pt').value.trim(), trial_classes: Math.max(0, parseInt($('#tc').value) || 0), trial_students: Math.max(0, parseInt($('#ts').value) || 0),
-      default_expiry: $('#de').value || null, pay: payArr, updated_at: new Date().toISOString() };
+      default_expiry: $('#de').value || null, medals_mode: $('#md').value, pay: payArr, updated_at: new Date().toISOString() };
     if (!row.price_text || !payArr.length) return toast('اكتب السعر وطريقة دفع واحدة على الأقل');
     const u = await cl.from('nat_settings').upsert(row);
-    if (u.error) return toast('تعذّر الحفظ: ' + u.error.message);
+    if (u.error) return toast(/medals_mode/.test(u.error.message) ? 'شغّل ملف add-nataiji6.sql في سيباباز أولاً' : 'تعذّر الحفظ: ' + u.error.message);
     toast('تم الحفظ ✔ — تصل التغييرات لكل التطبيقات عند فتحها'); admSettings(cl);
   };
 }
@@ -853,6 +856,7 @@ function applyCfg(s) {
   if (s.price_text) C.PRICE_TEXT = s.price_text; if (s.owner_wa) C.OWNER_WA = s.owner_wa;
   if (Array.isArray(s.pay) && s.pay.length) C.PAY = s.pay;
   if (Number.isInteger(s.trial_classes)) C.TRIAL.classes = s.trial_classes; if (Number.isInteger(s.trial_students)) C.TRIAL.students = s.trial_students;
+  C.MEDALS = ['on', 'off'].includes(s.medals_mode) ? s.medals_mode : 'teacher';
   if (s.default_expiry) C.DEFAULT_EXPIRY = s.default_expiry; C.FREE_UNTIL = s.free_until || '';
 }
 async function loadRemote() {
